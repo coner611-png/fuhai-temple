@@ -1,0 +1,1609 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>福海宮虛擬參拜</title>
+<meta name="claude:search" content="可在瀏覽器裡遊玩的 3D 虛擬廟宇原型：選阿嬤、阿公、學生仔或虎帽囡仔，從龍門走進一座台式媽祖廟，先面向廟外拜天公爐，再參拜媽祖、關聖帝君、福德正神、註生娘娘、文昌帝君與供桌下的虎爺，擲筊、求籤、到金爐化金後從虎門離開。有三川殿、天井、護龍、正殿與燕尾屋脊，搭配北管風格背景音樂。類似線上拜拜、虛擬參拜的網頁遊戲。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 熱鬧又莊嚴，像午後走進香火鼎盛的庄頭公廟
+   IDEA: 一座台式媽祖廟：三川殿、天井、護龍、正殿；介面像廟裡的木牌與籤詩紙
+   PICTURE: 滿版 3D 廟宇本身就是畫面
+   COLOUR and TYPE: 朱紅、金箔、墨黑、籤紙米黃；Noto Serif TC 標題、Noto Sans TC 內文
+   LAYOUT: 滿版；左上廟名與手上香數、左側步驟、下方動作鈕；手機左下搖桿、右下動作鈕 */
+:root{--red:#9a2216;--red2:#6e140c;--gold:#e3b45c;--ink:#1a110b;--paper:#f3e6c9;--panel:rgba(24,14,9,.82);--line:rgba(227,180,92,.42);--txt:#f6ecd9;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#140b07;color:var(--txt);font:15px/1.55 "Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="3D 虛擬廟宇"></canvas>
+<style>
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.top{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:max(12px,env(safe-area-inset-top)) 14px 0;pointer-events:none;z-index:5}
+.lt{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap}
+.chip,.inv{pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 14px 8px;backdrop-filter:blur(6px)}
+.chip{display:flex;flex-direction:column}
+.chip b{font:900 21px/1.15 "Noto Serif TC",serif;color:var(--gold);letter-spacing:.14em}
+.chip span{font-size:12.5px;opacity:.8}
+.inv{display:flex;align-items:center;font-size:14px;white-space:nowrap}
+.inv[hidden]{display:none}
+.tb{display:flex;gap:8px;pointer-events:auto;flex-wrap:wrap;justify-content:flex-end}
+.tb button{min-height:44px;padding:0 13px;border-radius:10px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(6px)}
+#guide{position:fixed;left:14px;top:84px;width:268px;max-height:calc(100vh - 200px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;z-index:4;backdrop-filter:blur(6px)}
+body:not(.playing) .top,body:not(.playing) #guide{visibility:hidden}
+#guide h2{margin:0 0 6px;font:600 17px/1.3 "Noto Serif TC",serif;color:var(--gold)}
+#steps{margin:0;padding:0;list-style:none;counter-reset:s}
+#steps li{counter-increment:s;display:grid;grid-template-columns:24px 1fr;gap:8px;padding:3px 0;font-size:14px;opacity:.6}
+#steps li::before{content:counter(s);width:22px;height:22px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:12px}
+#steps li.now{opacity:1}#steps li.now::before{background:var(--red);border-color:var(--gold)}
+#steps li.done{opacity:.85}#steps li.done::before{content:"✓";background:#3d5a2e;border-color:#8fb36b}
+.opt{margin:8px 0 0;font-size:13.5px;opacity:.75;padding-left:32px}
+.opt.done{opacity:1;color:#cfe4b5}
+.fine{font-size:12.5px;opacity:.72;margin:8px 0 0}
+</style>
+<header class="top">
+  <div class="lt"><div class="chip"><b>福海宮</b><span>虛擬參拜・原型</span></div><div class="inv" id="inv" hidden></div></div>
+  <div class="tb"><button id="bGuide" aria-expanded="true">參拜指引</button><button id="bMusic">音樂：開</button><button id="bSnd">音效：開</button></div>
+</header>
+<aside id="guide" aria-label="參拜步驟">
+  <h2>參拜步驟</h2>
+  <ol id="steps">
+    <li>從右側「龍門」進廟</li>
+    <li>香案領清香（7支）與金紙</li>
+    <li>天公爐：面向廟外拜天公</li>
+    <li>正殿：稟告媽祖、三拜</li>
+    <li>龍邊：關聖帝君</li>
+    <li>龍邊護龍：福德正神</li>
+    <li>虎邊護龍：註生娘娘</li>
+    <li>虎邊：文昌帝君</li>
+    <li>供桌下：虎爺</li>
+    <li>擲筊、求籤、領籤詩</li>
+    <li>金爐化金（燒金紙）</li>
+    <li>從左側「虎門」離開</li>
+  </ol>
+  <p class="opt" id="optLamp">選做：在護龍點一盞光明燈</p>
+  <p class="fine">一爐一支香，先拜天公、再拜主神，配祀神由龍邊到虎邊。各廟習俗不同，這裡是常見流程的簡化版。</p>
+</aside>
+
+<style>
+#hint{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(600px,92vw);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:7px 16px;font-size:14px;text-align:center;z-index:4;backdrop-filter:blur(6px)}
+#hint:empty{display:none}
+.acts{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:10px;z-index:4;flex-wrap:wrap;justify-content:center}
+.acts button{min-height:52px;padding:0 22px;border-radius:999px;border:1px solid var(--gold);background:linear-gradient(#b02a1b,#7d170e);font:600 17px/1 "Noto Serif TC",serif;letter-spacing:.06em;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.acts button kbd{font:500 11px/1 system-ui;opacity:.75;margin-left:8px;border:1px solid rgba(255,255,255,.35);border-radius:4px;padding:2px 5px}
+#toast{position:fixed;left:50%;top:84px;transform:translate(-50%,-8px);opacity:0;background:rgba(122,23,14,.94);border:1px solid var(--gold);border-radius:10px;padding:8px 16px;z-index:6;transition:opacity .25s,transform .25s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#joy{position:fixed;left:22px;bottom:calc(22px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:rgba(24,14,9,.45);border:1px solid var(--line);z-index:4;display:none;touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(227,180,92,.55);border:1px solid var(--gold)}
+.touch.playing #joy{display:block}
+@media (max-width:700px){
+  #guide{display:none;left:10px;right:10px;top:118px;width:auto}
+  #guide.open{display:block}
+  .acts{left:auto;right:14px;transform:none;flex-direction:column;align-items:flex-end}
+  .acts button{min-height:50px;padding:0 18px;font-size:16px}
+  #hint{top:118px;bottom:auto;border-radius:12px}
+  .chip b{font-size:18px}
+  .tb button{min-height:40px;padding:0 10px;font-size:14px}
+}
+</style>
+<div id="hint" role="status"></div>
+<div id="acts" class="acts"></div>
+<div id="toast" role="status"></div>
+<div id="joy" aria-hidden="true"><div id="knob"></div></div>
+
+<style>
+.modal{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,4,2,.5);z-index:8;padding:16px}
+.modal[hidden]{display:none}
+.card{position:relative;width:min(440px,100%);max-height:88vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 20px 18px;backdrop-filter:blur(8px);box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.card h3{margin:0 0 8px;font:900 26px/1.2 "Noto Serif TC",serif;color:var(--gold)}
+.card p{margin:0 0 10px}
+.card .x{position:absolute;right:8px;top:8px;width:44px;height:44px;border:0;background:none;font-size:22px;opacity:.7}
+.card textarea{width:100%;min-height:84px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.35);color:var(--txt);font:16px/1.5 inherit;padding:10px;resize:vertical}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.btn{min-height:46px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.06)}
+.btn.p{border-color:var(--gold);background:linear-gradient(#b02a1b,#7d170e);font-weight:700}
+.big{font:900 54px/1 "Noto Serif TC",serif;color:var(--gold);letter-spacing:.12em;margin:4px 0 10px;text-align:center}
+.tube{display:block;width:120px;height:170px;margin:0 auto 6px}
+.shake{transform-origin:60px 150px;animation:sh .16s ease-in-out infinite alternate}
+@keyframes sh{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}
+.pop{animation:pop .5s ease-out both}
+@keyframes pop{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.paper{background:var(--paper);color:var(--ink);border-color:#b98d45}
+.paper h3{color:var(--red)}
+.paper .x{color:var(--ink)}
+.poem{font:600 22px/1.85 "Noto Serif TC",serif;text-align:center;margin:10px 0 12px;letter-spacing:.08em}
+.poem span{display:inline-block}
+.lv{display:inline-block;border:2px solid var(--red);color:var(--red);border-radius:6px;padding:0 8px;font:900 16px/1.6 "Noto Serif TC",serif;margin-left:8px;vertical-align:middle}
+.dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;border-top:1px solid rgba(26,17,11,.2);padding-top:10px;font-size:15px}
+.dl dt{font-weight:700;color:var(--red2)}.dl dd{margin:0}
+.paper .btn{border-color:#9c7a3c;color:var(--ink)}.paper .btn.p{color:#fff}
+.note{font-size:12.5px;opacity:.75}
+.sum{margin:6px 0 10px;padding-left:20px}
+</style>
+<div id="modal" class="modal" hidden><div class="card" id="card" role="dialog" aria-modal="true"></div></div>
+
+<style>
+.start{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:18px;background:radial-gradient(ellipse at 50% 40%,rgba(20,10,6,.2),rgba(14,7,4,.86) 75%);overflow:auto}
+.start[hidden]{display:none}
+.sbox{width:min(560px,100%);text-align:center}
+.sbox h1{margin:0;font:900 clamp(44px,9vw,68px)/1.05 "Noto Serif TC",serif;letter-spacing:.2em;color:var(--gold);text-shadow:0 4px 24px rgba(0,0,0,.6);padding-left:.2em}
+.lede{font-size:16.5px;margin:12px auto 16px;max-width:31em}
+.lbl{margin:0 0 8px;font-weight:700;color:var(--gold)}
+.avs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 auto 18px;max-width:440px}
+.av{padding:8px 4px 6px;border-radius:14px;border:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:14px}
+.av svg{width:58px;height:68px}
+.av.on{border:2px solid var(--gold);background:rgba(154,34,22,.55)}
+.primary{min-height:54px;padding:0 34px;border-radius:999px;border:1px solid var(--gold);background:linear-gradient(#b8301f,#7d170e);font:900 19px/1 "Noto Serif TC",serif;letter-spacing:.14em}
+.primary:disabled{opacity:.6;cursor:wait}
+.keys{font-size:13.5px;opacity:.8;margin:16px 0 4px}
+#err{color:#ffb4a0;font-size:14px}
+</style>
+<section id="start" class="start">
+  <div class="sbox">
+    <h1>福海宮</h1>
+    <p class="lede">從龍門走進一座台式媽祖廟：先拜天公，再依序參拜正殿與兩旁的神明，擲筊、求籤、化金，最後從虎門離開。</p>
+    <p class="lbl">選一位香客</p>
+    <div class="avs" id="avs">
+      <button class="av on" data-k="ama" aria-pressed="true"><svg viewBox="0 0 60 70" aria-hidden="true"><ellipse cx="30" cy="65" rx="16" ry="4" fill="rgba(0,0,0,.35)"/><rect x="16" y="37" width="28" height="24" rx="11" fill="#f2c9c4"/><circle cx="22" cy="44" r="3" fill="#d6334a"/><circle cx="35" cy="50" r="3" fill="#d6334a"/><circle cx="27" cy="56" r="2.5" fill="#fff"/><circle cx="30" cy="26" r="17" fill="#f3cfb0"/><path d="M13 24a17 17 0 0 1 34 0c-6-5-11-7-17-7s-11 2-17 7z" fill="#cfc8bf"/><circle cx="30" cy="7" r="6" fill="#cfc8bf"/><path d="M21 28q3.5-4 7 0M32 28q3.5-4 7 0" stroke="#2a1a10" stroke-width="2" fill="none" stroke-linecap="round"/><ellipse cx="20" cy="33" rx="3.2" ry="1.7" fill="#f29a8a" opacity=".8"/><ellipse cx="40" cy="33" rx="3.2" ry="1.7" fill="#f29a8a" opacity=".8"/><path d="M26 36q4 3 8 0" stroke="#7a3a2a" stroke-width="1.6" fill="none"/></svg><span>阿嬤</span></button>
+      <button class="av" data-k="akong" aria-pressed="false"><svg viewBox="0 0 60 70" aria-hidden="true"><ellipse cx="30" cy="65" rx="16" ry="4" fill="rgba(0,0,0,.35)"/><rect x="12" y="39" width="7" height="16" rx="3.5" fill="#f3cfb0"/><rect x="41" y="39" width="7" height="16" rx="3.5" fill="#f3cfb0"/><rect x="18" y="37" width="24" height="24" rx="10" fill="#f7f7f2"/><circle cx="30" cy="26" r="17" fill="#f3cfb0"/><path d="M13.5 28a17 17 0 0 1 3-11M46.5 28a17 17 0 0 0-3-11" stroke="#cfc8bf" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="24" cy="28" r="4.2" stroke="#3a2a22" stroke-width="1.6" fill="none"/><circle cx="36" cy="28" r="4.2" stroke="#3a2a22" stroke-width="1.6" fill="none"/><path d="M28 28h4" stroke="#3a2a22" stroke-width="1.6"/><path d="M22 28.5q2-2 4 0M34 28.5q2-2 4 0" stroke="#2a1a10" stroke-width="1.6" fill="none"/><path d="M26 36q4 3 8 0" stroke="#7a3a2a" stroke-width="1.6" fill="none"/></svg><span>阿公</span></button>
+      <button class="av" data-k="student" aria-pressed="false"><svg viewBox="0 0 60 70" aria-hidden="true"><ellipse cx="30" cy="65" rx="16" ry="4" fill="rgba(0,0,0,.35)"/><rect x="17" y="37" width="26" height="24" rx="10" fill="#c9b37e"/><rect x="33" y="43" width="7" height="4" fill="#2f4f9a"/><circle cx="30" cy="26" r="17" fill="#f3cfb0"/><path d="M13 25a17 17 0 0 1 34 0c-4-6-9-8-15-8-7 0-13 3-19 8z" fill="#1d1a19"/><ellipse cx="24.5" cy="28" rx="2.2" ry="3" fill="#2a1a10"/><ellipse cx="35.5" cy="28" rx="2.2" ry="3" fill="#2a1a10"/><ellipse cx="20" cy="34" rx="3.2" ry="1.7" fill="#f29a8a" opacity=".7"/><ellipse cx="40" cy="34" rx="3.2" ry="1.7" fill="#f29a8a" opacity=".7"/></svg><span>學生仔</span></button>
+      <button class="av" data-k="kid" aria-pressed="false"><svg viewBox="0 0 60 70" aria-hidden="true"><ellipse cx="30" cy="65" rx="14" ry="4" fill="rgba(0,0,0,.35)"/><rect x="19" y="40" width="22" height="20" rx="9" fill="#d23a2a"/><circle cx="30" cy="29" r="16" fill="#f3cfb0"/><path d="M13 28a17 17 0 0 1 34 0c-5-3-11-4-17-4s-12 1-17 4z" fill="#f08a1c"/><circle cx="17" cy="14" r="5" fill="#f08a1c"/><circle cx="43" cy="14" r="5" fill="#f08a1c"/><path d="M24 16l2 5M30 14v6M36 16l-2 5" stroke="#2a1a10" stroke-width="2"/><ellipse cx="25" cy="32" rx="2.2" ry="3" fill="#2a1a10"/><ellipse cx="35" cy="32" rx="2.2" ry="3" fill="#2a1a10"/><ellipse cx="21" cy="37" rx="3" ry="1.6" fill="#f29a8a" opacity=".8"/><ellipse cx="39" cy="37" rx="3" ry="1.6" fill="#f29a8a" opacity=".8"/></svg><span>虎囡仔</span></button>
+    </div>
+    <button id="enter" class="primary" disabled>載入廟宇中…</button>
+    <p id="err" role="alert"></p>
+    <p class="keys">電腦：WASD／方向鍵移動・拖曳轉視角・滾輪縮放・E 互動<br>手機：左下搖桿移動・拖曳畫面轉視角</p>
+    <p class="fine">虛擬廟宇原型，非任何真實宮廟官方。神像未開光，僅供體驗與療癒；籤詩、音樂為原創示意；不收任何費用。</p>
+  </div>
+</section>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script>
+window.addEventListener('error',e=>{const el=document.getElementById('err');if(el)el.textContent='載入失敗：'+(e.message||'未知錯誤')+'。請重新整理，或改用較新的瀏覽器。'});
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+{
+const $ = s => document.querySelector(s);
+const PI = Math.PI, TAU = PI * 2;
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const isTouch = matchMedia('(pointer:coarse)').matches;
+if (isTouch) document.body.classList.add('touch');
+
+/* ================= renderer ================= */
+const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xa9c8e8);
+scene.fog = new THREE.FogExp2(0x9c8266, 0.0085);
+const camera = new THREE.PerspectiveCamera(innerWidth / innerHeight < 0.8 ? 68 : 55, innerWidth / innerHeight, 0.05, 400);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.25;
+const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+const ST = new THREE.Group(); scene.add(ST); // static scenery, merged per material after building
+
+/* ================= procedural textures ================= */
+let seed = 20261210;
+const srand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const rnd = (a, b) => a + Math.random() * (b - a);
+function cv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
+function noise(size, oct = 6) {
+  const [c, g] = cv(size, size); g.fillStyle = '#808080'; g.fillRect(0, 0, size, size);
+  for (let o = 0; o < oct; o++) {
+    const n = 4 << o; if (n > size) break;
+    const [s, sg] = cv(n + 2, n + 2); const id = sg.createImageData(n + 2, n + 2); const vals = [];
+    for (let i = 0; i < n * n; i++) vals.push(srand() * 255);
+    for (let y = 0; y < n + 2; y++) for (let x = 0; x < n + 2; x++) {
+      const v = vals[((y - 1 + n) % n) * n + ((x - 1 + n) % n)], k = (y * (n + 2) + x) * 4;
+      id.data[k] = id.data[k + 1] = id.data[k + 2] = v; id.data[k + 3] = 255;
+    }
+    sg.putImageData(id, 0, 0);
+    const px = size / n; g.globalAlpha = 0.55 / (1 + o * 0.5); g.drawImage(s, -px, -px, size + 2 * px, size + 2 * px);
+  }
+  g.globalAlpha = 1; return c;
+}
+function heightToNormal(hc, strength = 2) {
+  const w = hc.width, h = hc.height, src = hc.getContext('2d').getImageData(0, 0, w, h).data;
+  const [c, g] = cv(w, h), out = g.createImageData(w, h), d = out.data;
+  const H = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = (H(x + 1, y) - H(x - 1, y)) * strength, dy = (H(x, y + 1) - H(x, y - 1)) * strength;
+    const l = Math.hypot(dx, dy, 1), i = (y * w + x) * 4;
+    d[i] = (-dx / l * 0.5 + 0.5) * 255; d[i + 1] = (dy / l * 0.5 + 0.5) * 255; d[i + 2] = (1 / l * 0.5 + 0.5) * 255; d[i + 3] = 255;
+  }
+  g.putImageData(out, 0, 0); return c;
+}
+function T(c, rx = 1, ry = 1, srgb = true) {
+  const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = maxAniso; return t;
+}
+function rep(t, rx, ry) { const c = t.clone(); c.repeat.set(rx, ry); c.needsUpdate = true; return c; }
+function overlay(g, img, a, op = 'overlay') { g.globalCompositeOperation = op; g.globalAlpha = a; g.drawImage(img, 0, 0, g.canvas.width, g.canvas.height); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
+const N512 = noise(512, 7), N1024 = noise(1024, 8);
+const roughT = T(N512, 1, 1, false);
+
+function gridTex(N, base, spread, grout, speck = 16000) {
+  const S = 1024, ts = S / N; const [c, g] = cv(S, S), [h, hg] = cv(S, S), [r, rg] = cv(S, S);
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const b = srand() * spread; g.fillStyle = `rgb(${base[0] + b},${base[1] + b},${base[2] + b})`; g.fillRect(i * ts, j * ts, ts, ts); }
+  overlay(g, N1024, 0.75);
+  for (let k = 0; k < speck; k++) { const d = srand() < 0.55; g.fillStyle = d ? 'rgba(38,30,24,.35)' : 'rgba(240,230,215,.22)'; const s = srand() * 2 + 0.6; g.fillRect(srand() * S, srand() * S, s, s); }
+  hg.fillStyle = '#bbb'; hg.fillRect(0, 0, S, S); overlay(hg, N1024, 0.18, 'source-over');
+  rg.fillStyle = '#5c5c5c'; rg.fillRect(0, 0, S, S); overlay(rg, N1024, 0.5, 'source-over');
+  for (const [ctx, col, lw] of [[g, grout, 5], [hg, '#1a1a1a', 9], [rg, '#ffffff', 9]]) {
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath();
+    for (let i = 0; i <= N; i++) { ctx.moveTo(i * ts, 0); ctx.lineTo(i * ts, S); ctx.moveTo(0, i * ts); ctx.lineTo(S, i * ts); }
+    ctx.stroke();
+  }
+  return { map: T(c), normalMap: T(heightToNormal(h, 3), 1, 1, false), roughnessMap: T(r, 1, 1, false) };
+}
+function beamTex() {
+  const W = 1024, H = 256, [c, g] = cv(W, H);
+  g.fillStyle = '#1b4a52'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 4; i++) {
+    const cx = i * 256 + 128, cy = H / 2;
+    g.fillStyle = '#213f68'; g.beginPath(); g.moveTo(cx - 122, cy); g.lineTo(cx, cy - 104); g.lineTo(cx + 122, cy); g.lineTo(cx, cy + 104); g.closePath(); g.fill();
+    g.strokeStyle = '#d6a64c'; g.lineWidth = 4; g.stroke();
+    [[86, '#e8dfc8'], [78, '#2b7a74'], [62, '#e8dfc8'], [56, '#38609c']].forEach(([rr, col]) => { g.fillStyle = col; g.beginPath(); g.arc(cx, cy, rr, 0, TAU); g.fill(); });
+    for (let p = 0; p < 8; p++) { g.save(); g.translate(cx, cy); g.rotate(p * PI / 4); g.fillStyle = '#2b7a74'; g.strokeStyle = '#e8dfc8'; g.lineWidth = 3; g.beginPath(); g.ellipse(0, -36, 12, 20, 0, 0, TAU); g.fill(); g.stroke(); g.restore(); }
+    g.fillStyle = '#d6a64c'; g.beginPath(); g.arc(cx, cy, 24, 0, TAU); g.fill();
+    g.fillStyle = '#a92b22'; g.beginPath(); g.arc(cx, cy, 15, 0, TAU); g.fill();
+  }
+  g.fillStyle = '#c99640'; g.fillRect(0, 0, W, 16); g.fillRect(0, H - 16, W, 16);
+  g.fillStyle = '#e8dfc8'; g.fillRect(0, 16, W, 5); g.fillRect(0, H - 21, W, 5);
+  overlay(g, N1024, 0.35, 'multiply'); overlay(g, N512, 0.25);
+  return T(c);
+}
+function plasterTex() {
+  const S = 1024, [c, g] = cv(S, S);
+  g.fillStyle = '#a6744a'; g.fillRect(0, 0, S, S); overlay(g, N1024, 0.6);
+  const m = 70; g.strokeStyle = '#6e1e14'; g.lineWidth = 18; g.strokeRect(m, m + 40, S - 2 * m, S - 2 * m - 120);
+  g.strokeStyle = '#c99a4a'; g.lineWidth = 5; g.strokeRect(m + 22, m + 62, S - 2 * m - 44, S - 2 * m - 164);
+  g.lineCap = 'round';
+  for (let k = 0; k < 8; k++) {
+    const x = 170 + srand() * 680, y = 230 + srand() * 380, r = 40 + srand() * 60;
+    g.strokeStyle = k % 2 ? 'rgba(46,84,90,.38)' : 'rgba(92,52,28,.34)'; g.lineWidth = 6; g.beginPath();
+    for (let a = 0; a < PI * 3.2; a += 0.12) { const rr = r * (1 - a / 12); g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.7); }
+    g.stroke();
+  }
+  for (let row = 0; row < 4; row++) { g.strokeStyle = 'rgba(38,78,88,.36)'; g.lineWidth = 5; g.beginPath(); for (let x = 112; x < S - 112; x += 4) g.lineTo(x, 720 + row * 26 + Math.sin(x * 0.05 + row * 1.7) * 10); g.stroke(); }
+  overlay(g, noise(1024, 4), 0.22, 'multiply');
+  return T(c);
+}
+function dadoTex() {
+  const W = 1024, H = 330, [c, g] = cv(W, H), [h, hg] = cv(W, H);
+  g.fillStyle = '#8b867e'; g.fillRect(0, 0, W, H); overlay(g, N1024, 0.7);
+  hg.fillStyle = '#9a9a9a'; hg.fillRect(0, 0, W, H); overlay(hg, N1024, 0.15, 'source-over');
+  for (let i = 0; i < 4; i++) {
+    const x = i * 256;
+    hg.fillStyle = '#2a2a2a'; hg.fillRect(x, 0, 9, H); g.fillStyle = 'rgba(28,24,20,.55)'; g.fillRect(x, 0, 9, H);
+    hg.strokeStyle = '#4a4a4a'; hg.lineWidth = 7; hg.strokeRect(x + 30, 34, 196, H - 68);
+    g.strokeStyle = 'rgba(40,34,28,.4)'; g.lineWidth = 5; g.strokeRect(x + 30, 34, 196, H - 68);
+    hg.fillStyle = '#d8d8d8'; hg.beginPath(); hg.arc(x + 128, H / 2, 72, 0, TAU); hg.fill();
+    hg.strokeStyle = '#7a7a7a'; hg.lineWidth = 7;
+    for (let s = 0; s < 4; s++) { hg.beginPath(); for (let a = 0; a < PI * 2.4; a += 0.1) { const rr = 46 * (1 - a / 9); hg.lineTo(x + 128 + Math.cos(a + s * PI / 2) * rr, H / 2 + Math.sin(a + s * PI / 2) * rr); } hg.stroke(); }
+  }
+  hg.fillStyle = '#e0e0e0'; hg.fillRect(0, 0, W, 12);
+  return { map: T(c), normalMap: T(heightToNormal(h, 4), 1, 1, false) };
+}
+function woodTex() {
+  const S = 512, [c, g] = cv(S, S); g.fillStyle = '#3b1f12'; g.fillRect(0, 0, S, S);
+  for (let x = 0; x < S; x += 64) {
+    const b = srand() * 22; g.fillStyle = `rgb(${66 + b},${34 + b * 0.5},20)`; g.fillRect(x, 0, 64, S);
+    for (let k = 0; k < 14; k++) { g.strokeStyle = `rgba(20,8,4,${0.15 + srand() * 0.2})`; g.lineWidth = 1 + srand() * 1.5; g.beginPath(); const x0 = x + srand() * 64; for (let y = 0; y <= S; y += 16) g.lineTo(x0 + Math.sin(y * 0.02 + k) * 4, y); g.stroke(); }
+    g.fillStyle = 'rgba(10,4,2,.85)'; g.fillRect(x, 0, 3, S);
+  }
+  return T(c);
+}
+function carvedTex(base = '#b98a3a') {
+  const S = 512, [c, g] = cv(S, S), [h, hg] = cv(S, S);
+  g.fillStyle = base; g.fillRect(0, 0, S, S); overlay(g, N512, 0.5);
+  hg.fillStyle = '#777'; hg.fillRect(0, 0, S, S);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    const cx = i * 128 + 64, cy = j * 128 + 64;
+    hg.fillStyle = '#d0d0d0'; hg.beginPath(); hg.arc(cx, cy, 44, 0, TAU); hg.fill();
+    hg.strokeStyle = '#555'; hg.lineWidth = 6;
+    for (let s = 0; s < 3; s++) { hg.beginPath(); for (let a = 0; a < PI * 2.2; a += 0.12) { const rr = 32 * (1 - a / 8); hg.lineTo(cx + Math.cos(a + s * 2.1) * rr, cy + Math.sin(a + s * 2.1) * rr); } hg.stroke(); }
+    hg.strokeStyle = '#999'; hg.lineWidth = 4; hg.strokeRect(i * 128 + 4, j * 128 + 4, 120, 120);
+    g.beginPath(); g.arc(cx, cy, 46, 0, TAU); g.lineWidth = 3; g.strokeStyle = 'rgba(70,35,10,.5)'; g.stroke();
+  }
+  return { map: T(c), normalMap: T(heightToNormal(h, 5), 1, 1, false) };
+}
+function robeTex(base, trim = '#e1b356', band = '#2a5d63') {
+  const S = 512, [c, g] = cv(S, S); g.fillStyle = base; g.fillRect(0, 0, S, S); overlay(g, N512, 0.4);
+  g.strokeStyle = trim; g.lineCap = 'round';
+  for (let k = 0; k < 26; k++) {
+    const x = srand() * S, y = srand() * S, r = 14 + srand() * 16; g.lineWidth = 3; g.beginPath();
+    for (let a = 0; a < PI * 2.6; a += 0.2) { const rr = r * (1 - a / 10); g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.stroke();
+  }
+  g.fillStyle = trim; g.fillRect(0, S - 26, S, 26); g.fillStyle = band; g.fillRect(0, S - 18, S, 6);
+  return T(c, 2, 1);
+}
+function haloTex() {
+  const S = 512, [c, g] = cv(S, S), gr = g.createRadialGradient(S / 2, S / 2, 20, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, '#f6d48a'); gr.addColorStop(0.55, '#c99137'); gr.addColorStop(0.8, '#8a5a1c'); gr.addColorStop(1, '#5a3510');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  g.strokeStyle = 'rgba(255,230,160,.45)'; g.lineWidth = 3;
+  for (let a = 0; a < TAU; a += TAU / 64) { g.beginPath(); g.moveTo(S / 2 + Math.cos(a) * 60, S / 2 + Math.sin(a) * 60); g.lineTo(S / 2 + Math.cos(a) * 230, S / 2 + Math.sin(a) * 230); g.stroke(); }
+  g.strokeStyle = '#f2cf7c'; g.lineWidth = 10; g.beginPath(); g.arc(S / 2, S / 2, 236, 0, TAU); g.stroke();
+  return T(c);
+}
+function glowTex(inner = 'rgba(255,220,150,1)') {
+  const S = 128, [c, g] = cv(S, S), gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, inner); gr.addColorStop(0.35, 'rgba(255,170,80,.45)'); gr.addColorStop(1, 'rgba(255,120,40,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S); return T(c);
+}
+function smokeTex() {
+  const S = 128, [c, g] = cv(S, S);
+  for (let k = 0; k < 14; k++) {
+    const x = S / 2 + rnd(-18, 18), y = S / 2 + rnd(-18, 18), r = rnd(18, 40), gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(255,255,255,.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  }
+  return T(c);
+}
+function scallopTex() {
+  const W = 1024, H = 128, [c, g] = cv(W, H);
+  g.fillStyle = '#d9a21c'; g.beginPath(); g.moveTo(0, 0); g.lineTo(W, 0); g.lineTo(W, 60);
+  for (let x = W; x >= 0; x -= 64) g.quadraticCurveTo(x - 32, 128, x - 64, 60);
+  g.closePath(); g.fill();
+  g.fillStyle = '#a3241a'; g.fillRect(0, 10, W, 14); g.fillStyle = '#f0d27a'; for (let x = 16; x < W; x += 32) { g.beginPath(); g.arc(x, 17, 4, 0, TAU); g.fill(); }
+  return T(c);
+}
+function roofTex() {
+  const W = 512, H = 512, [c, g] = cv(W, H); g.fillStyle = '#6e2810'; g.fillRect(0, 0, W, H);
+  const cols = 8, cw = W / cols;
+  for (let i = 0; i < cols; i++) {
+    const x = i * cw, gr = g.createLinearGradient(x, 0, x + cw, 0);
+    gr.addColorStop(0, '#7a2e14'); gr.addColorStop(0.5, '#e07d3c'); gr.addColorStop(1, '#7a2e14');
+    g.fillStyle = gr; g.fillRect(x + cw * 0.14, 0, cw * 0.72, H);
+    for (let y = 0; y < H; y += 64) { g.fillStyle = 'rgba(50,15,5,.55)'; g.fillRect(x + cw * 0.14, y, cw * 0.72, 5); }
+  }
+  overlay(g, N512, 0.4);
+  return T(c);
+}
+function skyTex() {
+  const [c, g] = cv(16, 512), gr = g.createLinearGradient(0, 0, 0, 512);
+  gr.addColorStop(0, '#5f92cf'); gr.addColorStop(0.4, '#a3c4e6'); gr.addColorStop(0.5, '#efdcc0'); gr.addColorStop(1, '#c9a27a');
+  g.fillStyle = gr; g.fillRect(0, 0, 16, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function floralTex(base, cols, leaf = '#4f8f50') {
+  const S = 256, [c, g] = cv(S, S); g.fillStyle = base; g.fillRect(0, 0, S, S);
+  for (let k = 0; k < 24; k++) {
+    const x = srand() * S, y = srand() * S, r = 9 + srand() * 9, col = cols[k % cols.length];
+    g.fillStyle = leaf; g.beginPath(); g.ellipse(x + r * 0.9, y + r * 0.4, r * 0.6, r * 0.3, 0.6, 0, TAU); g.fill();
+    g.fillStyle = col; for (let p = 0; p < 5; p++) { const a = p / 5 * TAU; g.beginPath(); g.arc(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55, r * 0.45, 0, TAU); g.fill(); }
+    g.fillStyle = '#f5c542'; g.beginPath(); g.arc(x, y, r * 0.3, 0, TAU); g.fill();
+  }
+  return T(c, 2, 2);
+}
+function brickTex() {
+  const S = 512, [c, g] = cv(S, S); g.fillStyle = '#7a3a2a'; g.fillRect(0, 0, S, S);
+  for (let r = 0; r < 16; r++) for (let i = -1; i < 9; i++) { const x = i * 64 + (r % 2) * 32, y = r * 32, b = srand() * 30; g.fillStyle = `rgb(${150 + b},${62 + b * 0.4},${44})`; g.fillRect(x + 2, y + 2, 60, 28); }
+  overlay(g, N512, 0.5); return T(c);
+}
+function tigerTex() {
+  const S = 512, [c, g] = cv(S, S); g.fillStyle = '#e59a22'; g.fillRect(0, 0, S, S);
+  g.fillStyle = '#1e140c';
+  for (let i = 0; i < 18; i++) { const x = i * 29 + srand() * 8; g.beginPath(); g.moveTo(x, 0); for (let y = 0; y <= S; y += 32) g.lineTo(x + Math.sin(y * 0.03 + i) * 9 + (y % 64 ? 7 : -7), y); for (let y = S; y >= 0; y -= 32) g.lineTo(x + 8 + Math.sin(y * 0.03 + i) * 9, y); g.fill(); }
+  return T(c);
+}
+function faceTex(kind) {
+  const [c, g] = cv(1024, 512); const cx = 256, cy = 278;
+  g.lineCap = 'round';
+  for (const s of [-1, 1]) {
+    if (kind === 'happy') { g.strokeStyle = '#2a1a10'; g.lineWidth = 7; g.beginPath(); g.arc(cx + s * 46, cy + 6, 15, PI * 1.12, PI * 1.88); g.stroke(); g.strokeStyle = 'rgba(120,70,50,.45)'; g.lineWidth = 3; g.beginPath(); g.moveTo(cx + s * 66, cy - 2); g.lineTo(cx + s * 76, cy - 8); g.moveTo(cx + s * 66, cy + 6); g.lineTo(cx + s * 77, cy + 6); g.stroke(); }
+    else { g.fillStyle = '#2a1a10'; g.beginPath(); g.ellipse(cx + s * 46, cy, 14, 20, 0, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(cx + s * 46 - 4, cy - 7, 5, 0, TAU); g.fill(); }
+    g.fillStyle = 'rgba(240,130,120,.55)'; g.beginPath(); g.ellipse(cx + s * 88, cy + 34, 22, 12, 0, 0, TAU); g.fill();
+    g.strokeStyle = kind === 'happy' ? '#9a948c' : '#4a2a1a'; g.lineWidth = 5; g.beginPath(); g.arc(cx + s * 46, cy - 28, 14, PI * 1.2, PI * 1.8); g.stroke();
+  }
+  g.strokeStyle = '#7a3a2a'; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy + 38, 12, 0.2 * PI, 0.8 * PI); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function deityFaceTex(kind) {
+  const [c, g] = cv(1024, 512); const cx = 256, cy = 270; g.lineCap = 'round';
+  for (const s of [-1, 1]) {
+    if (kind === 'fierce') {
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(cx + s * 48, cy, 20, 0, TAU); g.fill(); g.fillStyle = '#1a0e08'; g.beginPath(); g.arc(cx + s * 46, cy + 2, 9, 0, TAU); g.fill();
+      g.strokeStyle = '#1a0e08'; g.lineWidth = 12; g.beginPath(); g.moveTo(cx + s * 20, cy - 22); g.lineTo(cx + s * 76, cy - 40); g.stroke();
+    } else if (kind === 'elder') {
+      g.strokeStyle = '#2a1a10'; g.lineWidth = 6; g.beginPath(); g.arc(cx + s * 44, cy + 6, 14, PI * 1.12, PI * 1.88); g.stroke();
+      g.strokeStyle = '#f4f1ea'; g.lineWidth = 12; g.beginPath(); g.moveTo(cx + s * 22, cy - 20); g.quadraticCurveTo(cx + s * 50, cy - 34, cx + s * 80, cy - 10); g.stroke();
+    } else {
+      const slant = kind === 'guan' ? 0.28 : 0.08;
+      g.fillStyle = '#1a0e08'; g.save(); g.translate(cx + s * 46, cy); g.rotate(-s * slant); g.beginPath(); g.ellipse(0, 0, 18, kind === 'guan' ? 6 : 8, 0, 0, TAU); g.fill(); g.restore();
+      g.strokeStyle = '#1a0e08'; g.lineWidth = kind === 'guan' ? 10 : 6; g.beginPath(); g.moveTo(cx + s * 22, cy - 20); g.quadraticCurveTo(cx + s * 48, cy - (kind === 'guan' ? 42 : 30), cx + s * 76, cy - (kind === 'guan' ? 34 : 22)); g.stroke();
+    }
+  }
+  if (kind === 'fierce') { g.fillStyle = '#5a0e08'; g.fillRect(cx - 30, cy + 40, 60, 22); g.fillStyle = '#fff'; g.fillRect(cx - 26, cy + 40, 10, 10); g.fillRect(cx + 16, cy + 40, 10, 10); }
+  else if (kind !== 'guan') { g.fillStyle = kind === 'elder' ? '#9a3a2a' : '#b5332a'; g.beginPath(); g.ellipse(cx, cy + 44, 12, 5, 0, 0, TAU); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/* ================= materials ================= */
+const M = {};
+const std = (o) => new THREE.MeshStandardMaterial(o);
+M.lacquer = new THREE.MeshPhysicalMaterial({ color: 0x8c1a10, roughness: 0.85, roughnessMap: roughT, clearcoat: 0.55, clearcoatRoughness: 0.35 });
+M.lacquerDark = new THREE.MeshPhysicalMaterial({ color: 0x4c0d07, roughness: 0.85, roughnessMap: roughT, clearcoat: 0.4, clearcoatRoughness: 0.4 });
+M.lacquerDS = M.lacquer.clone(); M.lacquerDS.side = THREE.DoubleSide;
+M.gold = std({ color: 0xd8a248, metalness: 1, roughness: 0.62, roughnessMap: roughT });
+M.goldDS = M.gold.clone(); M.goldDS.side = THREE.DoubleSide;
+const carved = carvedTex(), carvedR = carvedTex('#7a1a10');
+M.carvedGold = std({ color: 0xe0ad55, metalness: 0.9, roughness: 0.45, map: carved.map, normalMap: carved.normalMap });
+M.carvedGoldDS = M.carvedGold.clone(); M.carvedGoldDS.side = THREE.DoubleSide;
+M.carvedRed = std({ color: 0xffffff, roughness: 0.55, metalness: 0.2, map: carvedR.map, normalMap: carvedR.normalMap });
+const patina = (() => { const [c, g] = cv(512, 512); g.fillStyle = '#5a3d24'; g.fillRect(0, 0, 512, 512); overlay(g, N512, 0.8); for (let k = 0; k < 60; k++) { g.fillStyle = `rgba(70,110,90,${srand() * 0.25})`; g.beginPath(); g.arc(srand() * 512, srand() * 512, srand() * 30 + 6, 0, TAU); g.fill(); } return T(c); })();
+M.bronze = std({ color: 0xffffff, map: patina, metalness: 0.85, roughness: 0.9, roughnessMap: roughT });
+const stoneN = T(heightToNormal(N512, 5), 1, 1, false);
+M.stone = std({ color: 0xa39c91, roughness: 0.85, normalMap: stoneN });
+M.stoneDark = std({ color: 0x6f6b62, roughness: 0.75, normalMap: rep(stoneN, 3, 3), normalScale: new THREE.Vector2(1.5, 1.5) });
+M.ash = std({ color: 0x8b8276, roughness: 1 });
+M.skin = std({ color: 0xf3cfb0, roughness: 0.62 });
+M.goldFace = std({ color: 0xc9964a, metalness: 0.7, roughness: 0.38 });
+M.velvet = new THREE.MeshPhysicalMaterial({ color: 0x8e1612, roughness: 0.95, sheen: 1, sheenColor: new THREE.Color(0xff7a5a), sheenRoughness: 0.5 });
+M.stick = std({ color: 0x6b2a1a, roughness: 0.9 });
+M.tip = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 0.9, 0.2) });
+M.flame = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.5, 1) });
+M.candle = std({ color: 0xb3160f, roughness: 0.45 });
+M.orange = std({ color: 0xe9862a, roughness: 0.55 });
+M.porcelain = new THREE.MeshPhysicalMaterial({ color: 0xf2f0ea, roughness: 0.15, clearcoat: 1 });
+M.leaf = std({ color: 0x2f6a35, roughness: 0.7 });
+M.bamboo = std({ color: 0xb98b4b, roughness: 0.6 });
+M.ivory = std({ color: 0x6e5c3c, roughness: 0.55, metalness: 0.3 });
+M.black = std({ color: 0x1a1512, roughness: 0.6 });
+M.white = std({ color: 0xf2efe8, roughness: 0.6 });
+M.paperGold = (() => { const [c, g] = cv(128, 128); g.fillStyle = '#e6b84a'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#c99a2e'; g.fillRect(34, 34, 60, 60); g.strokeStyle = '#a3241a'; g.lineWidth = 6; g.strokeRect(6, 6, 116, 116); return std({ map: T(c), roughness: 0.8 }); })();
+M.brick = std({ map: brickTex(), roughness: 0.9 });
+M.extWall = std({ color: 0xb4583d, roughness: 0.9, map: T(N512, 2, 2) });
+M.tiger = std({ map: tigerTex(), roughness: 0.6 });
+M.halo = std({ map: haloTex(), color: 0xb8a890, metalness: 0.55, roughness: 0.55, side: THREE.DoubleSide });
+const woodT = woodTex(), roofT = roofTex(), bT = beamTex();
+M.under = std({ map: rep(woodT, 4, 4), roughness: 0.8, side: THREE.BackSide });
+M.ridge = std({ color: 0xc8582a, roughness: 0.5, metalness: 0.1 });
+M.jade = std({ color: 0x2f8a5a, roughness: 0.35, metalness: 0.2 });
+M.blueTile = std({ color: 0x2e5f9a, roughness: 0.35, metalness: 0.2 });
+M.band = std({ map: rep(bT, 6, 1), roughness: 0.7 });
+M.soil = std({ color: 0x3a2a1c, roughness: 1 });
+M.foliage = std({ color: 0x3f7a3a, roughness: 0.85 });
+M.egg = std({ color: 0xf5efe2, roughness: 0.5 });
+M.redCloth = std({ color: 0xb02a1e, roughness: 0.85 });
+const ROBE = { mazu: robeTex('#9a1d14'), guan: robeTex('#2f6b3c', '#e1b356', '#9a1d14'), wen: robeTex('#2c4f8a'), tudi: robeTex('#8a2a1a', '#e1b356', '#2a5d63'), zhu: robeTex('#b0304a', '#f0c86a', '#2a5d63') };
+const robeMat = (k) => { const m = std({ map: ROBE[k], roughness: 0.6, metalness: 0.1 }); const d = m.clone(); d.side = THREE.DoubleSide; return [m, d]; };
+
+/* ================= helpers ================= */
+const V2 = a => a.map(([x, y]) => new THREE.Vector2(x, y));
+function mesh(geo, mat, x = 0, y = 0, z = 0, parent = ST, shadow = true) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (shadow) { m.castShadow = true; m.receiveShadow = true; } parent.add(m); return m;
+}
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const textJobs = [];
+function textCanvas(w, h, draw) { const [c, g] = cv(w, h); const t = T(c); const run = () => { g.clearRect(0, 0, w, h); draw(g, w, h); t.needsUpdate = true; }; run(); textJobs.push(run); return t; }
+const SERIF = '"Noto Serif TC","Songti TC","PMingLiU","Noto Serif CJK TC",serif';
+function boardTex(text, { w = 1200, h = 340, bg = '#121a2b', fg = '#f2c95e', size = 190, vertical = false, frame = '#d9a648' } = {}) {
+  return textCanvas(w, h, (g, W, H) => {
+    g.fillStyle = bg; g.fillRect(0, 0, W, H); g.strokeStyle = frame; g.lineWidth = Math.max(8, W / 60); g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, W - g.lineWidth, H - g.lineWidth);
+    g.font = `900 ${size}px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const gr = g.createLinearGradient(0, H * 0.2, 0, H * 0.8); gr.addColorStop(0, '#fbe3a0'); gr.addColorStop(0.5, fg); gr.addColorStop(1, '#a8701f'); g.fillStyle = gr;
+    const ch = [...text];
+    if (vertical) ch.forEach((t, i) => g.fillText(t, W / 2, H / ch.length * (i + 0.5) + 4));
+    else ch.forEach((t, i) => g.fillText(t, W / ch.length * (i + 0.5), H / 2 + 6));
+  });
+}
+function plaque(text, x, y, z, w, h, rotY = 0, opt = {}) {
+  const t = boardTex(text, opt);
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rotY; ST.add(g);
+  mesh(box(w + 0.1, h + 0.08, 0.1), M.gold, 0, 0, -0.06, g);
+  mesh(new THREE.PlaneGeometry(w, h), std({ map: t, metalness: 0.35, roughness: 0.45, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.08 }), 0, 0, 0.001, g, false);
+}
+// collision & camera blockers
+const boxes = [], circles = [], camBoxes = [];
+function solid(x0, z0, x1, z1, h = 2.5, cam = true) { boxes.push([x0, z0, x1, z1]); if (cam) camBoxes.push(new THREE.Box3(V3(x0, 0, z0), V3(x1, h, z1))); }
+function pillar(x, z, r, h = 6) { circles.push([x, z, r]); camBoxes.push(new THREE.Box3(V3(x - r * 0.75, 0, z - r * 0.75), V3(x + r * 0.75, h, z + r * 0.75))); }
+function volume(x0, y0, z0, x1, y1, z1) { camBoxes.push(new THREE.Box3(V3(x0, y0, z0), V3(x1, y1, z1))); }
+
+/* ================= layout constants ================= */
+const XW = 12, ZF = 18, ZSC = 12, ZMH = 0, ZB = -14, HSC = 6.0, HMH = 7.2, HCR = 4.2, XC = 8;
+const DOORS = { mid: [-2.2, 2.2, 4.8], dragon: [4.6, 8.4, 4.1], tiger: [-8.4, -4.6, 4.1] };
+
+/* ================= sky & ground ================= */
+{
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(180, 32, 16), new THREE.MeshBasicMaterial({ map: skyTex(), side: THREE.BackSide, fog: false, depthWrite: false }));
+  sky.renderOrder = -1; scene.add(sky);
+  const tile = gridTex(4, [146, 134, 120], 26, 'rgba(44,34,26,.92)'), slab = gridTex(2, [150, 144, 134], 18, 'rgba(60,52,44,.8)', 9000);
+  const floorMat = (t, w, d, u) => { const o = {}; for (const k of ['map', 'normalMap', 'roughnessMap']) o[k] = rep(t[k], w / u, d / u); return std({ ...o, roughness: t === tile ? 0.8 : 0.95, normalScale: new THREE.Vector2(0.6, 0.6) }); };
+  const plane = (w, d, x, z, mat) => { const m = mesh(new THREE.PlaneGeometry(w, d), mat, x, 0, z); m.rotation.x = -PI / 2; m.castShadow = false; };
+  plane(24, 6, 0, 15, floorMat(tile, 24, 6, 3.2));
+  plane(24, 14, 0, -7, floorMat(tile, 24, 14, 3.2));
+  for (const s of [-1, 1]) plane(4, 12, s * 10, 6, floorMat(tile, 4, 12, 3.2));
+  plane(16, 12, 0, 6, floorMat(slab, 16, 12, 2.4));
+  plane(80, 50, 0, 43, floorMat(slab, 80, 50, 2.4));
+}
+
+/* ================= walls ================= */
+const pl = plasterTex(), dd = dadoTex();
+const plasterMat = (w, h) => std({ map: rep(pl, w / 4, h / 4), roughness: 0.92 });
+const dadoMat = len => std({ map: rep(dd.map, len / 4, 1), normalMap: rep(dd.normalMap, len / 4, 1), roughness: 0.85 });
+function innerWallX(x, z0, z1, h, facing) {
+  const len = z1 - z0, zc = (z0 + z1) / 2;
+  const m = mesh(new THREE.PlaneGeometry(len, h - 1.3), plasterMat(len, h - 1.3), x + facing * 0.01, 1.3 + (h - 1.3) / 2, zc); m.rotation.y = facing > 0 ? PI / 2 : -PI / 2;
+  mesh(box(0.14, 1.3, len), dadoMat(len), x + facing * 0.07, 0.65, zc);
+}
+function innerWallZ(z, x0, x1, h, facing) {
+  const len = x1 - x0, xc = (x0 + x1) / 2;
+  const m = mesh(new THREE.PlaneGeometry(len, h - 1.3), plasterMat(len, h - 1.3), xc, 1.3 + (h - 1.3) / 2, z + facing * 0.01); m.rotation.y = facing > 0 ? 0 : PI;
+  mesh(box(len, 1.3, 0.14), dadoMat(len), xc, 0.65, z + facing * 0.07);
+}
+{
+  // outer side walls (boxes) + interior faces
+  for (const s of [-1, 1]) {
+    for (const [z0, z1, h] of [[ZSC, ZF, 7.3], [ZMH, ZSC, 6.35], [ZB, ZMH, 8.4]]) mesh(box(0.3, h, z1 - z0), M.extWall, s * (XW + 0.15), h / 2, (z0 + z1) / 2);
+    innerWallX(s * XW, ZSC, ZF - 0.2, HSC, -s); innerWallX(s * XW, ZMH, ZSC, HCR, -s); innerWallX(s * XW, ZB, ZMH, HMH, -s);
+    volume(s > 0 ? XW - 0.05 : -XW - 0.6, 0, ZB - 0.6, s > 0 ? XW + 0.6 : -XW + 0.05, 12, ZF);
+  }
+  mesh(box(XW * 2 + 0.6, 8.4, 0.3), M.extWall, 0, 4.2, ZB - 0.15); innerWallZ(ZB, -XW, XW, HMH, 1);
+  volume(-XW - 1, 0, ZB - 0.8, XW + 1, 13, ZB + 0.05);
+  // front facade with three doors
+  const segs = [[-XW, DOORS.tiger[0]], [DOORS.tiger[1], DOORS.mid[0]], [DOORS.mid[1], DOORS.dragon[0]], [DOORS.dragon[1], XW]];
+  for (const [x0, x1] of segs) {
+    const w = x1 - x0, xc = (x0 + x1) / 2;
+    mesh(box(w, 7.3, 0.4), M.extWall, xc, 3.65, ZF);
+    mesh(box(w, 1.4, 0.1), dadoMat(w), xc, 0.7, ZF + 0.25);
+    innerWallZ(ZF - 0.2, x0, x1, HSC, -1);
+    solid(x0, ZF - 0.2, x1, ZF + 0.2, 7.3);
+  }
+  for (const k of ['mid', 'dragon', 'tiger']) {
+    const [x0, x1, h] = DOORS[k], w = x1 - x0, xc = (x0 + x1) / 2;
+    mesh(box(w, 7.3 - h, 0.4), M.extWall, xc, h + (7.3 - h) / 2, ZF);
+    volume(x0, h, ZF - 0.2, x1, 7.3, ZF + 0.2);
+    for (const s of [-1, 1]) mesh(box(0.32, h + 0.3, 0.55), M.lacquer, xc + s * (w / 2 + 0.16), (h + 0.3) / 2, ZF);
+    mesh(box(w + 0.64, 0.4, 0.58), M.lacquer, xc, h + 0.3, ZF);
+    mesh(box(w + 0.64, 0.22, 0.6), M.band, xc, h + 0.62, ZF);
+    mesh(box(w, 0.12, 0.24), M.lacquerDark, xc, 0.06, ZF);
+    // open door leaves folded against the inner face, studs facing the hall
+    const studGeo = new THREE.SphereGeometry(0.03, 8, 5, 0, TAU, 0, PI / 2);
+    for (const s of [-1, 1]) {
+      const lw = w / 2, leaf = new THREE.Group(); leaf.position.set(xc + s * w / 2, 0, ZF - (k === 'mid' ? 0.32 : 0.46)); leaf.rotation.y = -s * PI * 0.965; ST.add(leaf);
+      mesh(box(lw, h, 0.1), M.lacquer, -s * lw / 2, h / 2, 0, leaf);
+      const cols = Math.max(3, Math.round(lw / 0.33)), rows = Math.round(h / 0.45);
+      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { const st = mesh(studGeo, M.gold, -s * (0.25 + i * (lw - 0.4) / (cols - 1)), 0.5 + j * (h - 0.9) / (rows - 1), 0.055, leaf, false); st.rotation.x = PI / 2; }
+    }
+  }
+  // 中門 barrier (center door is for the gods)
+  mesh(box(4.4, 0.08, 0.12), M.lacquer, 0, 0.95, ZF - 0.45); mesh(box(4.4, 0.08, 0.12), M.lacquer, 0, 0.55, ZF - 0.45);
+  for (let i = 0; i < 5; i++) mesh(box(0.1, 1.0, 0.12), M.lacquer, -2.1 + i * 1.05, 0.5, ZF - 0.45);
+  solid(-2.2, ZF - 0.6, 2.2, ZF - 0.3, 1.1);
+  // stone drums beside the centre door
+  for (const s of [-1, 1]) { mesh(box(0.9, 0.5, 0.6), M.stone, s * 2.85, 0.25, ZF + 0.55); const d = mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.26, 28), M.stone, s * 2.85, 0.95, ZF + 0.55); d.rotation.z = PI / 2; solid(s * 2.85 - 0.45, ZF + 0.25, s * 2.85 + 0.45, ZF + 0.85, 1.4); }
+  plaque('福海宮', 0, 5.95, ZF + 0.33, 3.4, 1.05, 0, { w: 1100, h: 340, size: 220 });
+  // corridor end fillers and eave bands toward the courtyard
+  for (const s of [-1, 1]) {
+    const f1 = mesh(new THREE.PlaneGeometry(4, HSC - HCR), M.band, s * 10, HCR + (HSC - HCR) / 2, ZSC - 0.01); f1.rotation.y = PI;
+    mesh(new THREE.PlaneGeometry(4, HMH - HCR), M.band, s * 10, HCR + (HMH - HCR) / 2, ZMH + 0.01);
+    const f3 = mesh(new THREE.PlaneGeometry(12, 0.75), M.band, s * XC, HCR + 0.37, 6); f3.rotation.y = -s * PI / 2;
+  }
+  const b1 = mesh(new THREE.PlaneGeometry(16, 1.3), M.band, 0, HSC + 0.65, ZSC - 0.01); b1.rotation.y = PI;
+  mesh(new THREE.PlaneGeometry(16, 1.25), M.band, 0, HMH + 0.6, ZMH + 0.01);
+}
+
+/* ================= columns & beams ================= */
+function column(x, z, H, mat = M.lacquer) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); ST.add(g);
+  mesh(new THREE.LatheGeometry(V2([[0, 0], [0.52, 0], [0.52, 0.12], [0.45, 0.18], [0.47, 0.38], [0.38, 0.5], [0.001, 0.5]]), 8), M.stone, 0, 0, 0, g);
+  const sh = H - 0.5 - 0.25; mesh(new THREE.CylinderGeometry(0.29, 0.31, sh, 28), mat, 0, 0.5 + sh / 2, 0, g);
+  for (const y of [0.62, H - 0.6]) mesh(new THREE.CylinderGeometry(0.318, 0.318, 0.16, 28), M.gold, 0, y, 0, g);
+  mesh(box(0.8, 0.22, 0.8), M.carvedGold, 0, H - 0.36, 0, g);
+  pillar(x, z, 0.36, H);
+  return g;
+}
+function dragonColumn(x, z, H, dir) {
+  const g = column(x, z, H, M.stoneDark);
+  const top = H - 1.0, pts = [];
+  for (let i = 0; i <= 140; i++) { const t = i / 140, a = t * PI * 4.6 * dir + (dir > 0 ? 0 : PI); const r = 0.41 + Math.sin(t * 26) * 0.035; pts.push(V3(Math.cos(a) * r, 0.75 + t * (top - 0.75), Math.sin(a) * r)); }
+  const curve = new THREE.CatmullRomCurve3(pts), TS = 320, RS = 12, geo = new THREE.TubeGeometry(curve, TS, 0.12, RS, false);
+  const pos = geo.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i <= TS; i++) { const u = i / TS; curve.getPointAt(u, c); const f = u < 0.3 ? 0.15 + u / 0.3 * 0.85 : 1 + Math.sin(u * 40) * 0.06; for (let j = 0; j <= RS; j++) { const k = i * (RS + 1) + j; v.fromBufferAttribute(pos, k).sub(c).multiplyScalar(f).add(c); pos.setXYZ(k, v.x, v.y, v.z); } }
+  geo.computeVertexNormals(); mesh(geo, M.stoneDark, 0, 0, 0, g);
+  const end = curve.getPointAt(1), tan = curve.getTangentAt(1);
+  const head = new THREE.Group(); head.position.copy(end); g.add(head); head.lookAt(end.clone().add(V3(tan.x * 0.3, 0.6, tan.z * 0.3)).add(g.position));
+  mesh(new THREE.SphereGeometry(0.15, 18, 12), M.stoneDark, 0, 0, 0.08, head).scale.set(1, 0.8, 1.7);
+  for (const s of [-1, 1]) { const h = mesh(new THREE.ConeGeometry(0.03, 0.22, 8), M.stoneDark, s * 0.07, 0.11, -0.05, head); h.rotation.x = -0.9; mesh(new THREE.SphereGeometry(0.022, 8, 6), M.gold, s * 0.07, 0.05, 0.16, head); }
+  mesh(new THREE.SphereGeometry(0.07, 14, 10), M.gold, 0, -0.06, 0.38, head);
+}
+function beam(len, x, y, z, rotY = 0) { const m = mesh(box(len, 0.55, 0.42), std({ map: rep(bT, len / 2.6, 1), roughness: 0.72 }), x, y, z); m.rotation.y = rotY; }
+{
+  for (const s of [-1, 1]) {
+    dragonColumn(s * 3.4, 16.9, HSC, s);
+    column(s * 8.9, 16.9, HSC); column(s * 3.4, 12.4, HSC); column(s * 8.0, 12.4, HSC);
+    column(s * XC, 2.8, HCR); column(s * XC, 9.2, HCR);
+    for (const x of [3.2, 6.2, 9.4]) column(s * x, -0.6, HMH);
+    for (const z of [-5.4, -10.2]) for (const x of [3.2, 6.2]) column(s * x, z, HMH);
+  }
+  for (const z of [16.9, 12.4]) beam(24, 0, HSC - 0.45, z);
+  for (const s of [-1, 1]) { beam(6, s * 3.4, HSC - 0.45, 15, PI / 2); beam(12, s * XC, HCR - 0.27, 6, PI / 2); beam(14, s * 3.2, HMH - 0.45, -7, PI / 2); beam(14, s * 6.2, HMH - 0.45, -7, PI / 2); }
+  for (const z of [-0.6, -5.4, -10.2]) beam(24, 0, HMH - 0.45, z);
+}
+
+/* ================= ceilings & caisson ================= */
+{
+  const ceil = (w, d, x, y, z) => { const m = mesh(new THREE.PlaneGeometry(w, d), std({ map: rep(woodT, w / 2, d / 2), roughness: 0.75 }), x, y, z); m.rotation.x = PI / 2; };
+  ceil(24, 6, 0, HSC, 15);
+  for (const s of [-1, 1]) ceil(4, 12, s * 10, HCR, 6);
+  ceil(8.8, 14, -7.6, HMH, -7); ceil(8.8, 14, 7.6, HMH, -7); ceil(6.4, 8.6, 0, HMH, -9.7); ceil(6.4, 0.6, 0, HMH, -0.3);
+  const CZ = -3.0, R0 = 2.2;
+  const sh = new THREE.Shape([new THREE.Vector2(-3.2, -5.4), new THREE.Vector2(3.2, -5.4), new THREE.Vector2(3.2, -0.6), new THREE.Vector2(-3.2, -0.6)]);
+  const hole = new THREE.Path(); for (let i = 0; i <= 8; i++) { const a = i / 8 * TAU + PI / 8; const p = [R0 * Math.sin(a), CZ + R0 * Math.cos(a)]; i ? hole.lineTo(...p) : hole.moveTo(...p); }
+  sh.holes.push(hole);
+  mesh(new THREE.ShapeGeometry(sh), M.carvedRed, 0, HMH, 0).rotation.x = PI / 2;
+  const g = new THREE.Group(); g.position.set(0, HMH, CZ); ST.add(g);
+  const radii = [2.2, 1.92, 1.64, 1.38, 1.12, 0.88]; let y = 0; const H = 0.3;
+  const cA = new THREE.Color(0xd9a54a), cB = new THREE.Color(0x2b7a74), brA = std({ color: cA, metalness: 0.6, roughness: 0.5 }), brB = std({ color: cB, metalness: 0.3, roughness: 0.5 }), brGeo = box(0.09, 0.11, 0.16);
+  radii.forEach((r, i) => {
+    mesh(new THREE.CylinderGeometry(r, r, H, 8, 1, true), i % 2 ? M.lacquerDS : M.carvedGoldDS, 0, y + H / 2, 0, g, false).rotation.y = PI / 8;
+    const nx = radii[i + 1] ?? 0.001;
+    mesh(new THREE.CylinderGeometry(nx, r, 0.07, 8, 1, true), M.goldDS, 0, y + H + 0.035, 0, g, false).rotation.y = PI / 8;
+    for (let j = 0; j < 16; j++) { const a = j / 16 * TAU; const b = mesh(brGeo, (i + j) % 2 ? brA : brB, Math.sin(a) * (r - 0.06), y + 0.07, Math.cos(a) * (r - 0.06), g, false); b.rotation.y = a; }
+    y += H + 0.07;
+  });
+  mesh(new THREE.CylinderGeometry(0.88, 0.88, 0.03, 8), std({ map: haloTex(), emissive: 0xffb050, emissiveIntensity: 0.25, metalness: 0.7, roughness: 0.4 }), 0, y + 0.01, 0, g, false).rotation.y = PI / 8;
+}
+
+/* ================= roofs ================= */
+const roofMat = (w, L) => std({ map: rep(roofT, w / 1.6, L / 1.6), roughness: 0.55, metalness: 0.1 });
+function slope(e, r, t, w) {
+  const Y = r.clone().sub(e); const L = Y.length(); Y.divideScalar(L);
+  const X = t.clone().normalize(), Z = new THREE.Vector3().crossVectors(X, Y); if (Z.y < 0) { X.negate(); Z.negate(); }
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+  const mid = e.clone().add(r).multiplyScalar(0.5);
+  mesh(new THREE.PlaneGeometry(w, L), roofMat(w, L), mid.x, mid.y, mid.z).quaternion.copy(q);
+  mesh(new THREE.PlaneGeometry(w, L), M.under, mid.x - Z.x * 0.06, mid.y - Z.y * 0.06, mid.z - Z.z * 0.06, ST, false).quaternion.copy(q);
+  return { Z };
+}
+function dragonTube(x0, x1, y, z, flip) {
+  const pts = []; for (let i = 0; i <= 20; i++) { const t = i / 20; pts.push(V3(x0 + (x1 - x0) * t, y + Math.sin(t * PI * 2.5) * 0.25 + t * 0.35, z + Math.cos(t * PI * 2) * 0.12)); }
+  const c = new THREE.CatmullRomCurve3(pts); mesh(new THREE.TubeGeometry(c, 60, 0.11, 8), M.jade);
+  const e = c.getPointAt(1); mesh(new THREE.SphereGeometry(0.22, 14, 10), M.jade, e.x, e.y + 0.05, e.z);
+  for (const s of [-1, 1]) { const h = mesh(new THREE.ConeGeometry(0.04, 0.3, 6), M.gold, e.x - flip * 0.05, e.y + 0.3, e.z + s * 0.1); h.rotation.z = flip * 0.5; }
+  for (let i = 1; i < 6; i++) { const p = c.getPointAt(i / 6); mesh(new THREE.ConeGeometry(0.05, 0.18, 6), M.gold, p.x, p.y + 0.14, p.z); }
+}
+function gableRoof(x0, x1, zf, zb, eave, ridge, ov = 1.0, decor = true) {
+  const zc = (zf + zb) / 2, W = x1 - x0 + 2 * ov, xc = (x0 + x1) / 2;
+  slope(V3(xc, eave, zf + ov), V3(xc, ridge, zc), V3(1, 0, 0), W);
+  slope(V3(xc, eave, zb - ov), V3(xc, ridge, zc), V3(1, 0, 0), W);
+  for (const zE of [zf + ov, zb - ov]) mesh(box(W, 0.3, 0.16), M.band, xc, eave - 0.12, zE);
+  const hd = (zf - zb) / 2, yW = ridge - (ridge - eave) * hd / (hd + ov);
+  for (const xG of [x0 - 0.02, x1 + 0.02]) { const s = new THREE.Shape(V2([[zb, yW], [zf, yW], [zc, ridge]])); const m = mesh(new THREE.ShapeGeometry(s), std({ color: 0xa8492f, roughness: 0.9, side: THREE.DoubleSide }), xG, 0, 0); m.rotation.y = -PI / 2; }
+  const P = (x, y) => V3(x, y, zc);
+  const rc = new THREE.CatmullRomCurve3([P(x0 - ov - 1.1, ridge + 1.6), P(x0 - ov - 0.2, ridge + 0.6), P(x0 + 1.5, ridge + 0.25), P(xc, ridge + 0.22), P(x1 - 1.5, ridge + 0.25), P(x1 + ov + 0.2, ridge + 0.6), P(x1 + ov + 1.1, ridge + 1.6)]);
+  mesh(new THREE.TubeGeometry(rc, 120, 0.22, 10), M.ridge);
+  for (const s of [-1, 1]) { const e = rc.getPointAt(s < 0 ? 0 : 1); const k = mesh(new THREE.ConeGeometry(0.1, 0.9, 8), M.ridge, e.x - s * 0.15, e.y + 0.1, e.z); k.rotation.z = -s * 0.9; }
+  mesh(box(W - 3, 0.5, 0.18), M.band, xc, ridge + 0.55, zc);
+  for (const s of [-1, 1]) { for (const zE of [zf + ov, zb - ov]) { const a = V3(s > 0 ? x1 + ov - 0.1 : x0 - ov + 0.1, eave + 0.15, zE), b = V3(a.x, ridge + 0.1, zc); const c = new THREE.CatmullRomCurve3([a.clone().add(V3(0, 0.45, (zE > zc ? 0.3 : -0.3))), a, b]); mesh(new THREE.TubeGeometry(c, 20, 0.12, 8), M.ridge); } }
+  if (decor) {
+    mesh(new THREE.SphereGeometry(0.34, 16, 12), M.gold, xc, ridge + 1.45, zc);
+    for (let i = 0; i < 5; i++) { const f = mesh(new THREE.ConeGeometry(0.08, 0.5, 6), M.gold, xc + (i - 2) * 0.12, ridge + 1.75, zc); f.rotation.z = (i - 2) * 0.25; }
+    mesh(new THREE.CylinderGeometry(0.12, 0.2, 0.6, 10), M.blueTile, xc, ridge + 0.95, zc);
+    dragonTube(xc - 5.2, xc - 0.7, ridge + 0.75, zc, 1); dragonTube(xc + 5.2, xc + 0.7, ridge + 0.75, zc, -1);
+  }
+  volume(x0 - ov, Math.min(eave, ridge) - 0.4, zb - ov, x1 + ov, ridge + 2, zf + ov);
+}
+{
+  gableRoof(-XW, XW, ZF, ZSC, 6.6, 9.4, 1.0);
+  gableRoof(-XW, XW, ZMH, ZB, 7.9, 11.8, 1.0);
+  for (const s of [-1, 1]) {
+    slope(V3(s * 7.2, 4.6, 6), V3(s * 12.2, 6.4, 6), V3(0, 0, 1), 10);
+    mesh(box(0.16, 0.3, 10), M.band, s * 7.2, 4.48, 6);
+    volume(s > 0 ? 7.2 : -12.6, HCR, 1, s > 0 ? 12.6 : -7.2, 6.8, 11);
+  }
+  volume(-XW - 1, HSC, ZSC - 1, XW + 1, 10, ZF + 1);
+  volume(-XW - 1, HMH, ZB - 1, XW + 1, 12.5, ZMH + 1);
+}
+
+/* ================= lanterns ================= */
+const lanternT = textCanvas(512, 256, (g, W, H) => {
+  const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#6e1006'); gr.addColorStop(0.5, '#e2401f'); gr.addColorStop(1, '#6e1006');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(60,6,2,.4)'; for (let x = 0; x < W; x += W / 16) g.fillRect(x, 0, 3, H);
+  g.font = `900 118px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#f6cf63';
+  for (const cx of [W * 0.25, W * 0.75]) g.fillText('福', cx, H / 2 + 6);
+});
+const lanternMat = std({ map: lanternT, emissiveMap: lanternT, emissive: 0xffffff, emissiveIntensity: 1.35, roughness: 0.85 });
+const tasselMat = std({ color: 0xc0261a, roughness: 0.9 });
+const LG = { body: new THREE.SphereGeometry(0.36, 24, 16), cap: new THREE.CylinderGeometry(0.13, 0.17, 0.07, 16), cap2: new THREE.CylinderGeometry(0.17, 0.13, 0.07, 16), tassel: new THREE.ConeGeometry(0.06, 0.34, 8) };
+function lantern(x, y, z, s, topY) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.scale.setScalar(s); ST.add(g);
+  mesh(LG.body, lanternMat, 0, 0, 0, g, false).scale.y = 0.84;
+  mesh(LG.cap, M.gold, 0, 0.3, 0, g, false); mesh(LG.cap2, M.gold, 0, -0.3, 0, g, false); mesh(LG.tassel, tasselMat, 0, -0.5, 0, g, false);
+  const L = (topY - y) / s - 0.33; if (L > 0.02) mesh(new THREE.CylinderGeometry(0.006, 0.006, L, 4), M.gold, 0, 0.33 + L / 2, 0, g, false);
+}
+for (const s of [-1, 1]) {
+  lantern(s * 3.4, 5.4, ZF + 0.9, 1.35, 6.75); lantern(s * 7.2, 5.5, ZF + 0.9, 1.1, 6.75);
+  lantern(s * 3.4, 4.4, 14.6, 1, HSC - 0.73); lantern(s * 3.4, 4.4, 15.6, 1, HSC - 0.73);
+  for (const z of [1.5, 4.5, 7.5, 10.5]) lantern(s * XC, 3.05, z, 0.7, HCR - 0.55);
+  for (const z of [-2.2, -7.8, -12.6]) lantern(s * 3.2, 5.3, z, 1, HMH - 0.73);
+  for (const z of [-2.2, -7.8]) lantern(s * 6.2, 5.3, z, 0.9, HMH - 0.73);
+}
+
+/* ================= shrines, tables, censers, cushions ================= */
+const clothT = textCanvas(1024, 220, (g, W, H) => {
+  g.fillStyle = '#d6a01a'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#a3241a'; g.fillRect(0, 0, W, 34); g.fillStyle = '#f0d27a'; for (let x = 8; x < W; x += 28) { g.beginPath(); g.moveTo(x, 6); g.lineTo(x + 10, 28); g.lineTo(x + 20, 6); g.fill(); }
+  g.fillStyle = '#b8862a'; for (let x = 0; x < W; x += 20) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + 10, H - 22); g.lineTo(x + 20, H); g.fill(); }
+  g.fillStyle = '#a3241a'; g.beginPath(); g.arc(W / 2, 120, 66, 0, TAU); g.fill(); g.strokeStyle = '#f0d27a'; g.lineWidth = 6; g.stroke();
+  g.font = `900 86px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#f6d36d'; g.fillText('福', W / 2, 124);
+  g.strokeStyle = 'rgba(163,36,26,.8)'; g.lineWidth = 5; g.lineCap = 'round';
+  for (const cx of [210, 814]) for (let s = 0; s < 3; s++) { g.beginPath(); for (let a = 0; a < PI * 2.4; a += 0.15) { const rr = 34 * (1 - a / 9); g.lineTo(cx + Math.cos(a + s * 2.1) * rr + (s - 1) * 40, 120 + Math.sin(a + s * 2.1) * rr); } g.stroke(); }
+});
+const clothMat = std({ map: clothT, roughness: 0.85, side: THREE.DoubleSide });
+const scallopMat = std({ map: scallopTex(), transparent: true, alphaTest: 0.5, roughness: 0.8, side: THREE.DoubleSide });
+function shrine(x, z, w, h, rotY = 0, sc = 1) {
+  const S = new THREE.Group(); S.position.set(x, 0, z); S.rotation.y = rotY; S.scale.setScalar(sc); ST.add(S);
+  mesh(box(w + 0.6, 0.9, 1.8), M.stoneDark, 0, 0.45, 0, S);
+  const g = new THREE.Group(); g.position.y = 0.9; S.add(g);
+  mesh(box(w, h, 0.14), M.carvedRed, 0, h / 2, -0.55, g);
+  for (const s of [-1, 1]) {
+    mesh(box(0.14, h, 1.2), M.lacquer, s * w / 2, h / 2, 0, g);
+    mesh(new THREE.CylinderGeometry(0.11, 0.11, h, 16), M.lacquer, s * (w / 2 + 0.1), h / 2, 0.62, g);
+    for (const y of [0.2, h - 0.2]) mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.12, 16), M.gold, s * (w / 2 + 0.1), y, 0.62, g);
+  }
+  mesh(box(w + 0.8, 0.6, 1.6), M.carvedGold, 0, h + 0.3, 0.05, g);
+  mesh(box(w + 0.3, 0.5, 0.1), M.carvedGold, 0, h - 0.24, 0.72, g);
+  mesh(new THREE.PlaneGeometry(w + 0.1, 0.55), scallopMat, 0, h - 0.7, 0.78, g, false);
+  mesh(box(w + 1.5, 0.12, 2.0), M.lacquerDark, 0, h + 0.68, 0.05, g);
+  for (const s of [-1, 1]) { const tail = new THREE.CatmullRomCurve3([V3(s * (w / 2 + 0.3), h + 0.72, 1.0), V3(s * (w / 2 + 0.8), h + 0.82, 1.0), V3(s * (w / 2 + 1.15), h + 1.25, 1.0)]); mesh(new THREE.TubeGeometry(tail, 16, 0.05, 8), M.gold, 0, 0, 0, g); }
+  mesh(box(1.45, 0.55, 0.95), M.carvedGold, 0, 0.275, -0.05, g);
+  mesh(box(1.5, 1.0, 0.1), M.carvedRed, 0, 0.9, -0.45, g);
+  return g;
+}
+function tableItems(G, w, top, opt = {}) {
+  for (const s of [-1, 1]) {
+    const x = s * (w / 2 - 0.25);
+    mesh(new THREE.LatheGeometry(V2([[0.001, 0], [0.1, 0], [0.04, 0.05], [0.03, 0.2], [0.09, 0.24], [0.001, 0.24]]), 16), M.gold, x, top, 0, G);
+    mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.42, 14), M.candle, x, top + 0.45, 0, G);
+    flames.push({ local: V3(x, top + 0.7, 0), parent: G, s: 1.2 });
+    const fx = s * Math.min(1.05, w / 2 - 0.65);
+    mesh(new THREE.CylinderGeometry(0.17, 0.1, 0.05, 20), M.gold, fx, top + 0.025, 0, G);
+    [[-0.06, 0, -0.04], [0.06, 0, -0.04], [0, 0, 0.07], [0, 0.075, 0]].forEach(([a, b, d]) => mesh(FRUIT, M.orange, fx + a, top + 0.1 + b, d, G));
+    if (w > 3) {
+      const vx = s * (w / 2 - 0.6);
+      mesh(VASE, M.porcelain, vx, top, 0, G);
+      for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; mesh(FLOWER, FLOWERM[i % 4], vx + Math.cos(a) * 0.09, top + 0.38 + (i % 3) * 0.04, Math.sin(a) * 0.09, G); }
+    }
+  }
+}
+const FRUIT = new THREE.SphereGeometry(0.052, 14, 10), FLOWER = new THREE.SphereGeometry(0.045, 8, 6);
+const VASE = new THREE.LatheGeometry(V2([[0.001, 0], [0.07, 0], [0.11, 0.08], [0.1, 0.18], [0.05, 0.26], [0.06, 0.3], [0.001, 0.3]]), 20);
+const FLOWERM = [0xf06292, 0xffd54f, 0xffffff, 0xe53935].map(c => std({ color: c, roughness: 0.7 }));
+const flames = [];
+function table(x, z, w, rotY = 0, open = false) {
+  const G = new THREE.Group(); G.position.set(x, 0, z); G.rotation.y = rotY; ST.add(G);
+  const top = 0.98;
+  mesh(box(w + 0.3, 0.1, 1.05), M.lacquer, 0, 0.93, 0, G);
+  if (open) {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) mesh(box(0.12, 0.88, 0.12), M.lacquerDark, sx * (w / 2), 0.44, sz * 0.42, G);
+    mesh(new THREE.PlaneGeometry(w + 0.22, 0.3), clothMat, 0, 0.73, 0.53, G, false);
+    mesh(box(w, 0.88, 0.06), M.lacquerDark, 0, 0.44, -0.42, G);
+  } else {
+    mesh(box(w, 0.88, 0.9), M.lacquerDark, 0, 0.44, 0, G);
+    mesh(new THREE.PlaneGeometry(w + 0.12, 0.86), clothMat, 0, 0.47, 0.47, G, false);
+  }
+  tableItems(G, w, top);
+  return { G, top };
+}
+const stickGeo = new THREE.CylinderGeometry(0.0035, 0.0035, 0.34, 4), tipGeo = new THREE.SphereGeometry(0.008, 6, 4);
+const CENSER_LATHE = new THREE.LatheGeometry(V2([[0.001, 0.1], [0.3, 0.1], [0.42, 0.15], [0.55, 0.3], [0.6, 0.46], [0.58, 0.56], [0.63, 0.6], [0.63, 0.64], [0.55, 0.64], [0.52, 0.6], [0.001, 0.6]]), 36);
+const CENSER_LEG = new THREE.CylinderGeometry(0.05, 0.035, 0.18, 10), CENSER_HANDLE = new THREE.TorusGeometry(0.12, 0.026, 8, 16, PI), ASH = new THREE.CircleGeometry(0.53, 36);
+function censerBody(g) {
+  mesh(CENSER_LATHE, M.bronze, 0, 0, 0, g);
+  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU; mesh(CENSER_LEG, M.bronze, Math.sin(a) * 0.3, 0.09, Math.cos(a) * 0.3, g); }
+  for (const s of [-1, 1]) mesh(CENSER_HANDLE, M.bronze, s * 0.5, 0.64, 0, g).rotation.y = PI / 2;
+  mesh(ASH, M.ash, 0, 0.615, 0, g, false).rotation.x = -PI / 2;
+}
+function floorCenser(x, z, s = 1, standH = 0.66) {
+  const st = mesh(new THREE.LatheGeometry(V2([[0.001, 0], [0.78, 0], [0.78, 0.12], [0.62, 0.18], [0.54, 0.52], [0.66, 0.58], [0.66, 0.66], [0.001, 0.66]]), 8), M.stone, x, 0, z);
+  st.scale.set(s, standH / 0.66, s);
+  const g = new THREE.Group(); g.position.set(x, standH, z); g.scale.setScalar(s); ST.add(g); censerBody(g);
+  return { top: V3(x, standH + 0.615 * s, z), rad: 0.42 * s };
+}
+function tableCenser(x, y, z, s = 0.36) { const g = new THREE.Group(); g.position.set(x, y, z); g.scale.setScalar(s); ST.add(g); censerBody(g); return { top: V3(x, y + 0.615 * s, z), rad: 0.42 * s }; }
+const sticksIM = new THREE.InstancedMesh(stickGeo, M.stick, 480), tipsIM = new THREE.InstancedMesh(tipGeo, M.tip, 480);
+sticksIM.count = tipsIM.count = 0; scene.add(sticksIM, tipsIM);
+const tmpO = new THREE.Object3D();
+function addStick(c, frac = 1, tilt = 0.08) {
+  if (sticksIM.count >= 480) return; const n = sticksIM.count;
+  const a = rnd(0, TAU), r = Math.sqrt(Math.random()) * c.rad * frac, len = c.rad > 0.3 ? 1 : 0.7;
+  tmpO.position.set(c.top.x + Math.cos(a) * r, c.top.y + 0.15 * len, c.top.z + Math.sin(a) * r); tmpO.rotation.set(rnd(-tilt, tilt), 0, rnd(-tilt, tilt)); tmpO.scale.set(1, len, 1); tmpO.updateMatrix();
+  sticksIM.setMatrixAt(n, tmpO.matrix); const tip = V3(0, 0.17, 0).applyMatrix4(tmpO.matrix);
+  tmpO.position.copy(tip); tmpO.rotation.set(0, 0, 0); tmpO.scale.set(1, 1, 1); tmpO.updateMatrix(); tipsIM.setMatrixAt(n, tmpO.matrix);
+  sticksIM.count = tipsIM.count = n + 1; sticksIM.instanceMatrix.needsUpdate = tipsIM.instanceMatrix.needsUpdate = true;
+}
+const CUSH = new THREE.CylinderGeometry(0.3, 0.32, 0.12, 24), cushions = [];
+function cushion(x, z, rotY = 0) { const c = mesh(CUSH, M.velvet, x, 0.06, z); c.scale.x = 1.15; c.rotation.y = rotY; cushions.push(V3(x, 0, z)); }
+
+/* ================= deities ================= */
+const DG = {
+  body: new THREE.LatheGeometry(V2([[0.001, 0], [0.5, 0], [0.56, 0.08], [0.55, 0.32], [0.46, 0.48], [0.36, 0.62], [0.33, 0.78], [0.36, 0.98], [0.37, 1.1], [0.32, 1.2], [0.16, 1.27], [0.08, 1.3]]), 36),
+  knee: new THREE.SphereGeometry(0.2, 20, 14), sleeve: new THREE.ConeGeometry(0.18, 0.52, 20, 1, true), arm: new THREE.CylinderGeometry(0.09, 0.14, 0.56, 16),
+  cape: new THREE.CylinderGeometry(0.17, 0.45, 0.18, 36, 1, true), belt: new THREE.TorusGeometry(0.34, 0.025, 8, 36), hand: new THREE.SphereGeometry(0.075, 12, 10),
+  head: new THREE.SphereGeometry(0.16, 28, 20), face: new THREE.SphereGeometry(0.1608, 28, 20), halo: new THREE.CircleGeometry(0.66, 48)
+};
+function faceMat(kind) { return std({ map: deityFaceTex(kind), transparent: true, roughness: 0.5 }); }
+function seatedDeity(o) {
+  const D = new THREE.Group(); D.scale.setScalar(o.scale || 1);
+  const [robe, robeDS] = robeMat(o.robe), skin = o.skin;
+  mesh(DG.body, robe, 0, 0, 0, D).scale.z = 0.78;
+  for (const s of [-1, 1]) {
+    mesh(DG.knee, robe, s * 0.17, 0.44, 0.28, D).scale.set(1, 0.78, 1.55);
+    mesh(DG.sleeve, robeDS, s * 0.37, 0.7, 0.12, D).rotation.z = s * 0.12;
+    mesh(DG.arm, robe, s * 0.24, 0.98, 0.17, D).rotation.set(-1.05, 0, s * 0.42);
+  }
+  mesh(box(0.28, 0.52, 0.03), robe, 0, 0.2, 0.56, D).rotation.x = 0.08;
+  mesh(box(0.3, 0.05, 0.036), M.gold, 0, -0.05, 0.58, D);
+  mesh(DG.cape, M.goldDS, 0, 1.19, 0, D).scale.z = 0.8;
+  mesh(DG.belt, M.gold, 0, 0.8, 0, D).rotation.x = PI / 2;
+  mesh(DG.hand, skin, 0, 1.06, 0.33, D);
+  mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.1, 14), skin, 0, 1.33, 0, D);
+  mesh(DG.head, skin, 0, 1.47, 0.02, D).scale.set(1, 1.12, 1);
+  if (o.face) mesh(DG.face, faceMat(o.face), 0, 1.47, 0.02, D, false).scale.set(1, 1.12, 1);
+  // held items
+  if (o.hold === 'hu') mesh(box(0.075, 0.44, 0.022), M.ivory, 0, 1.22, 0.36, D).rotation.x = -0.22;
+  if (o.hold === 'book') { const b = mesh(box(0.24, 0.3, 0.05), std({ color: 0x23406e, roughness: 0.6 }), 0, 0.98, 0.42, D); b.rotation.x = -1.0; const p = mesh(box(0.22, 0.28, 0.03), std({ color: 0xefe6cc }), 0, 1.0, 0.44, D); p.rotation.x = -1.0; }
+  if (o.hold === 'brush' || o.hold === 'bookbrush') { const br = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.36, 8), std({ color: 0x5a3a1a }), 0.1, 1.2, 0.36, D); br.rotation.z = 0.35; mesh(new THREE.ConeGeometry(0.02, 0.06, 8), M.black, 0.16, 1.36, 0.36, D).rotation.z = 0.35; }
+  if (o.hold === 'bookbrush') { for (const s of [-1, 1]) { const pg = mesh(box(0.18, 0.02, 0.24), std({ color: 0xefe6cc }), s * 0.1, 0.62, 0.42, D); pg.rotation.z = s * 0.15; } }
+  if (o.hold === 'ingot') {
+    const ig = mesh(new THREE.SphereGeometry(0.14, 18, 10), M.gold, 0, 0.6, 0.5, D); ig.scale.set(1, 0.45, 0.65); mesh(new THREE.SphereGeometry(0.07, 12, 8), M.gold, 0, 0.66, 0.5, D);
+    const staff = mesh(new THREE.CylinderGeometry(0.025, 0.03, 2.0, 8), std({ color: 0x5a3416, roughness: 0.7 }), 0.55, 0.85, 0.25, D); staff.rotation.z = -0.06;
+    mesh(new THREE.SphereGeometry(0.07, 12, 8), std({ color: 0xc28a3a, roughness: 0.5 }), 0.6, 1.88, 0.25, D); mesh(new THREE.SphereGeometry(0.05, 12, 8), std({ color: 0xc28a3a, roughness: 0.5 }), 0.6, 1.98, 0.25, D);
+  }
+  // beards
+  if (o.beard === 'long') { const b = mesh(new THREE.ConeGeometry(0.1, 0.55, 12), M.black, 0, 1.12, 0.12, D); b.rotation.x = PI + 0.15; for (const s of [-1, 1]) { const m = mesh(new THREE.CylinderGeometry(0.012, 0.006, 0.12, 6), M.black, s * 0.05, 1.4, 0.16, D); m.rotation.z = s * 1.1; } }
+  if (o.beard === 'white') { mesh(new THREE.SphereGeometry(0.11, 14, 10), M.white, 0, 1.34, 0.12, D).scale.set(1, 1.2, 0.6); const b = mesh(new THREE.ConeGeometry(0.08, 0.26, 10), M.white, 0, 1.18, 0.14, D); b.rotation.x = PI; }
+  if (o.beard === 'short') { const b = mesh(new THREE.ConeGeometry(0.05, 0.2, 10), M.black, 0, 1.28, 0.15, D); b.rotation.x = PI + 0.2; }
+  // headgear
+  if (o.crown === 'mian') {
+    mesh(new THREE.CylinderGeometry(0.175, 0.165, 0.17, 24), M.gold, 0, 1.62, 0, D);
+    for (let i = 0; i < 7; i++) { const a = -0.9 + i * 0.3; mesh(new THREE.SphereGeometry(0.018, 8, 6), i % 2 ? M.jade : M.candle, Math.sin(a) * 0.17, 1.63, Math.cos(a) * 0.17, D); }
+    mesh(box(0.54, 0.026, 0.38), M.lacquerDark, 0, 1.72, 0.02, D).rotation.x = 0.08;
+    mesh(box(0.56, 0.012, 0.4), M.gold, 0, 1.736, 0.02, D).rotation.x = 0.08;
+    const bead = new THREE.SphereGeometry(0.013, 6, 5), bm = [std({ color: 0xcfc4a8, roughness: 0.25 }), M.candle, M.jade];
+    for (const zs of [1, -1]) for (let i = 0; i < 11; i++) for (let j = 0; j < 9; j++) mesh(bead, bm[(i + j) % 3], -0.25 + i * 0.05, 1.70 - j * 0.034, zs > 0 ? 0.209 : -0.17, D, false);
+  }
+  if (o.crown === 'guan') { mesh(new THREE.SphereGeometry(0.185, 22, 14, 0, TAU, 0, 1.45), std({ color: 0x2f6b3c, roughness: 0.6 }), 0, 1.5, 0, D).scale.set(1, 1.1, 1.05); mesh(new THREE.TorusGeometry(0.17, 0.02, 8, 30), M.gold, 0, 1.53, 0, D).rotation.x = PI / 2; mesh(new THREE.SphereGeometry(0.035, 10, 8), M.candle, 0, 1.6, 0.17, D); }
+  if (o.crown === 'gold') { mesh(new THREE.CylinderGeometry(0.17, 0.16, 0.14, 24), M.gold, 0, 1.6, 0, D); mesh(box(0.22, 0.16, 0.02), M.gold, 0, 1.7, 0.15, D); mesh(new THREE.SphereGeometry(0.03, 10, 8), M.candle, 0, 1.7, 0.165, D); for (const s of [-1, 1]) mesh(box(0.18, 0.02, 0.02), M.gold, s * 0.24, 1.62, 0, D); }
+  if (o.crown === 'yuanwai') { mesh(new THREE.SphereGeometry(0.185, 22, 14, 0, TAU, 0, 1.5), std({ color: 0x7a1e12, roughness: 0.7 }), 0, 1.5, -0.01, D).scale.set(1.05, 1.0, 1.05); mesh(box(0.12, 0.08, 0.02), M.gold, 0, 1.6, 0.17, D); for (const s of [-1, 1]) { const f = mesh(box(0.06, 0.22, 0.02), std({ color: 0x7a1e12 }), s * 0.1, 1.42, -0.18, D); f.rotation.x = 0.2; } }
+  if (o.crown === 'phoenix') { mesh(new THREE.CylinderGeometry(0.17, 0.16, 0.16, 24), M.gold, 0, 1.61, 0, D); for (let i = 0; i < 9; i++) { const a = -1.2 + i * 0.3; mesh(new THREE.SphereGeometry(0.02, 8, 6), i % 2 ? M.white : M.candle, Math.sin(a) * 0.2, 1.72, Math.cos(a) * 0.12, D); } for (const s of [-1, 1]) for (let j = 0; j < 4; j++) mesh(new THREE.SphereGeometry(0.012, 6, 5), M.white, s * 0.18, 1.55 - j * 0.04, 0.02, D, false); }
+  mesh(DG.halo, M.halo, 0, 1.45, -0.25, D, false);
+  return D;
+}
+function guard(o) {
+  const g = new THREE.Group(); const metal = M.gold, skin = M.goldFace;
+  mesh(box(0.8, 0.3, 0.8), M.stoneDark, 0, 0.15, 0, g);
+  for (const s of [-1, 1]) { mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.8, 12), metal, s * 0.15, 0.7, 0, g); mesh(box(0.18, 0.12, 0.3), M.black, s * 0.15, 0.36, 0.05, g); }
+  mesh(new THREE.LatheGeometry(V2([[0.001, 0], [0.38, 0], [0.34, 0.3], [0.28, 0.55], [0.001, 0.55]]), 24), std({ color: 0x9a1d14, roughness: 0.6 }), 0, 0.62, 0, g);
+  mesh(new THREE.CapsuleGeometry(0.27, 0.32, 6, 18), metal, 0, 1.36, 0, g).scale.z = 0.8;
+  mesh(new THREE.TorusGeometry(0.27, 0.035, 8, 30), M.carvedGold, 0, 1.12, 0, g).rotation.x = PI / 2;
+  for (const s of [-1, 1]) mesh(new THREE.SphereGeometry(0.13, 14, 10), metal, s * 0.32, 1.6, 0, g);
+  mesh(DG.head, skin, 0, 1.9, 0.02, g).scale.setScalar(1.1);
+  mesh(DG.face, faceMat('fierce'), 0, 1.9, 0.02, g, false).scale.setScalar(1.1);
+  for (let i = 0; i < 5; i++) { const c = mesh(new THREE.ConeGeometry(0.05, 0.22, 6), M.black, (i - 2) * 0.06, 2.1, -0.04, g); c.rotation.z = (i - 2) * 0.3; }
+  // weapon in the left hand (+x), right hand raised to brow or ear (-x)
+  mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.55, 10), metal, 0.38, 1.3, 0.1, g).rotation.z = 0.2;
+  mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.7, 8), std({ color: 0x3a2a1a, roughness: 0.6 }), 0.44, 1.35, 0.15, g);
+  if (o.weapon === 'halberd') { mesh(new THREE.ConeGeometry(0.05, 0.3, 8), metal, 0.44, 2.85, 0.15, g); const cr = mesh(new THREE.TorusGeometry(0.14, 0.025, 6, 16, PI), metal, 0.44, 2.55, 0.15, g); cr.rotation.y = PI / 2; }
+  else { const ax = mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 20, 1, false, 0, PI), metal, 0.44, 2.5, 0.15, g); ax.rotation.set(PI / 2, 0, PI / 2); }
+  const up = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.45, 10), metal, -0.33, 1.72, 0.08, g);
+  if (o.gesture === 'eye') { up.rotation.set(-0.4, 0, -1.1); mesh(DG.hand, skin, -0.12, 2.02, 0.2, g); }
+  else { up.rotation.set(0, 0, -0.5); mesh(DG.hand, skin, -0.24, 1.95, 0.02, g); }
+  return g;
+}
+function tiger() {
+  const g = new THREE.Group();
+  mesh(new THREE.SphereGeometry(0.3, 20, 14), M.tiger, 0, 0.25, 0, g).scale.set(0.75, 0.6, 1.25);
+  mesh(new THREE.SphereGeometry(0.2, 20, 14), M.tiger, 0, 0.42, 0.33, g);
+  mesh(new THREE.SphereGeometry(0.1, 14, 10), M.white, 0, 0.36, 0.48, g).scale.set(1.2, 0.8, 0.8);
+  mesh(new THREE.SphereGeometry(0.025, 8, 6), M.black, 0, 0.4, 0.57, g);
+  for (const s of [-1, 1]) {
+    mesh(new THREE.SphereGeometry(0.045, 10, 8), M.white, s * 0.08, 0.49, 0.47, g); mesh(new THREE.SphereGeometry(0.022, 8, 6), M.black, s * 0.08, 0.49, 0.51, g);
+    mesh(new THREE.SphereGeometry(0.06, 10, 8), M.tiger, s * 0.13, 0.59, 0.28, g);
+    mesh(new THREE.SphereGeometry(0.07, 10, 8), M.tiger, s * 0.13, 0.06, 0.38, g).scale.set(1, 0.7, 1.3);
+    mesh(new THREE.ConeGeometry(0.015, 0.05, 6), M.white, s * 0.035, 0.3, 0.55, g).rotation.x = PI;
+  }
+  mesh(box(0.1, 0.03, 0.05), std({ color: 0x7a1010 }), 0, 0.31, 0.53, g);
+  const tc = new THREE.CatmullRomCurve3([V3(0, 0.25, -0.35), V3(0.15, 0.15, -0.5), V3(0.25, 0.2, -0.4), V3(0.3, 0.35, -0.3)]);
+  mesh(new THREE.TubeGeometry(tc, 16, 0.035, 6), M.tiger, 0, 0, 0, g);
+  return g;
+}
+
+/* ================= build the temple contents ================= */
+const CEN = {};
+const ZONE_EXTRA = {};
+{
+  // 三川殿: 天公爐 faces outward through the centre door
+  const tg = floorCenser(0, 16.7, 1.2, 1.0); CEN.tian = { ...tg, id: 'tian', step: 2, deity: '玉皇上帝（天公）', short: '天公' };
+  pillar(0, 16.7, 1.0, 2.0);
+  const tb = boardTex('玉皇上帝', { w: 600, h: 180, size: 110, bg: '#7a170e' });
+  mesh(new THREE.PlaneGeometry(0.9, 0.27), std({ map: tb, roughness: 0.5 }), 0, 0.72, 16.7 - 0.66, ST, false).rotation.y = PI;
+  for (let i = 0; i < 50; i++) addStick(CEN.tian);
+  // incense counter by the dragon door
+  const INC = V3(11.0, 0, 14.8);
+  mesh(box(1.0, 0.82, 1.8), M.lacquerDark, INC.x, 0.41, INC.z); mesh(box(1.1, 0.08, 1.95), M.lacquer, INC.x, 0.86, INC.z);
+  solid(INC.x - 0.6, INC.z - 0.98, INC.x + 0.6, INC.z + 0.98, 1.2);
+  mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.16, 18), M.bronze, INC.x, 0.98, INC.z - 0.5);
+  const incM = std({ color: 0x8c3a22, roughness: 0.9 });
+  for (let i = 0; i < 40; i++) { const a = srand() * TAU, r = Math.sqrt(srand()) * 0.08; mesh(stickGeo, incM, INC.x + Math.cos(a) * r, 1.15, INC.z - 0.5 + Math.sin(a) * r, ST, false).scale.y = 1.2; }
+  for (let i = 0; i < 4; i++) mesh(box(0.16, 0.09, 0.26), M.paperGold, INC.x + 0.05, 0.945 + i * 0.09, INC.z + 0.2 + i * 0.01);
+  mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.08, 18), M.porcelain, INC.x, 0.94, INC.z + 0.65);
+  flames.push({ local: V3(INC.x, 1.0, INC.z + 0.65), parent: ST, s: 0.8 });
+  const sg = new THREE.Group(); sg.position.set(INC.x - 0.45, 0.9, INC.z - 0.1); sg.rotation.y = -PI / 2; ST.add(sg);
+  mesh(new THREE.PlaneGeometry(0.6, 0.21), std({ map: boardTex('請香處', { w: 400, h: 140, size: 80, bg: '#7a170e' }), roughness: 0.5, side: THREE.DoubleSide }), 0, 0.2, 0, sg, false);
+  mesh(box(0.03, 0.12, 0.03), M.gold, 0, 0.06, 0, sg);
+
+  // 正殿 main altar: 媽祖 with guards, open table with 虎爺 underneath
+  const ms = shrine(0, -13.1, 4.7, 3.9);
+  const mazu = seatedDeity({ robe: 'mazu', skin: M.goldFace, crown: 'mian', hold: 'hu', scale: 1.25 }); mazu.position.set(0, 0.55, -0.1); ms.add(mazu);
+  plaque('福佑海天', 0, 6.45, ZB + 0.15, 3.4, 0.96);
+  const g1 = guard({ gesture: 'eye', weapon: 'halberd' }); g1.position.set(1.9, 0, -10.9); g1.rotation.y = -0.15; ST.add(g1);
+  const g2 = guard({ gesture: 'ear', weapon: 'axe' }); g2.position.set(-1.9, 0, -10.9); g2.rotation.y = 0.15; ST.add(g2);
+  const mt = table(0, -7.6, 4.4, 0, true);
+  CEN.mazuTable = tableCenser(0, mt.top, -7.6, 0.36); for (let i = 0; i < 8; i++) addStick(CEN.mazuTable);
+  const tig = tiger(); tig.position.set(0, 0, -7.75); ST.add(tig);
+  const hc = floorCenser(0.32, -6.95, 0.2, 0.12); CEN.huye = { ...hc, id: 'huye', step: 8, deity: '虎爺', short: '虎爺' }; for (let i = 0; i < 6; i++) addStick(CEN.huye);
+  for (let i = 0; i < 3; i++) mesh(new THREE.SphereGeometry(0.035, 10, 8), M.egg, -0.45 + i * 0.07, 0.035, -6.98).scale.y = 1.3;
+  // fortune-stick tube and moon-block plate on the main table
+  const qt = new THREE.Group(); qt.position.set(0.6, mt.top, -7.6); ST.add(qt);
+  mesh(new THREE.CylinderGeometry(0.085, 0.08, 0.3, 20, 1, true), std({ color: 0xb98b4b, roughness: 0.6, side: THREE.DoubleSide }), 0, 0.15, 0, qt);
+  for (const y of [0.05, 0.25]) mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.02, 20), M.lacquerDark, 0, y, 0, qt);
+  for (let i = 0; i < 30; i++) { const a = srand() * TAU, r = srand() * 0.06; const st = mesh(box(0.012, 0.38, 0.004), M.bamboo, Math.cos(a) * r, 0.2, Math.sin(a) * r, qt, false); st.rotation.set(rnd(-0.12, 0.12), srand() * PI, rnd(-0.12, 0.12)); }
+  mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.03, 20), M.gold, -0.6, mt.top + 0.015, -7.6);
+  const mc = floorCenser(0, -4.7, 1.0, 0.66); CEN.mazu = { ...mc, id: 'mazu', step: 3, main: true, deity: '天上聖母（媽祖）', short: '媽祖' };
+  pillar(0, -4.7, 0.9, 1.4); for (let i = 0; i < 46; i++) addStick(CEN.mazu);
+  for (let i = -3; i <= 3; i++) cushion(i, -3.3);
+  solid(-3.0, -14, 3.0, -7.08, 4.6); circles.push([0.32, -6.95, 0.18]);
+  // side bays of the main hall
+  const sides = [
+    { s: 1, id: 'guan', step: 4, deity: '關聖帝君', d: { robe: 'guan', skin: std({ color: 0xa3201a, roughness: 0.45 }), face: 'guan', crown: 'guan', beard: 'long', hold: 'book' }, plaque: '義氣參天' },
+    { s: -1, id: 'wenc', step: 7, deity: '文昌帝君', d: { robe: 'wen', skin: std({ color: 0xe8c39e, roughness: 0.5 }), face: 'calm', crown: 'gold', beard: 'short', hold: 'brush' }, plaque: '文光射斗' }
+  ];
+  for (const o of sides) {
+    const x = o.s * 9.1;
+    const sh = shrine(x, -13.1, 3.0, 3.3); const dd = seatedDeity({ ...o.d, scale: 1.0 }); dd.position.set(0, 0.55, -0.1); sh.add(dd);
+    plaque(o.plaque, x, 5.9, ZB + 0.15, 2.6, 0.74);
+    table(x, -10.6, 2.6);
+    const c = floorCenser(x, -8.9, 0.65, 0.55); CEN[o.id] = { ...c, id: o.id, step: o.step, deity: o.deity, short: o.deity };
+    pillar(x, -8.9, 0.6, 1.2); for (let i = 0; i < 18; i++) addStick(CEN[o.id]);
+    for (const dx of [-1, 0, 1]) cushion(x + dx, -7.7);
+    solid(o.s > 0 ? 6.6 : -11.8, -14, o.s > 0 ? 11.8 : -6.6, -10.1, 4.2);
+  }
+  // corridor shrines: 福德正神 on the dragon side, 註生娘娘 on the tiger side
+  const cor = [
+    { s: 1, id: 'tudi', step: 5, deity: '福德正神', d: { robe: 'tudi', skin: std({ color: 0xe8c39e, roughness: 0.5 }), face: 'elder', crown: 'yuanwai', beard: 'white', hold: 'ingot' } },
+    { s: -1, id: 'zhus', step: 6, deity: '註生娘娘', d: { robe: 'zhu', skin: std({ color: 0xf0cdb0, roughness: 0.5 }), face: 'calm', crown: 'phoenix', hold: 'bookbrush' } }
+  ];
+  for (const o of cor) {
+    const rot = o.s > 0 ? -PI / 2 : PI / 2;
+    const sh = shrine(o.s * 11.4, 6, 2.4, 2.9, rot, 0.62); const dd = seatedDeity({ ...o.d, scale: 0.95 }); dd.position.set(0, 0.55, -0.1); sh.add(dd);
+    plaque(o.deity, o.s * 11.97, 3.55, 6, 1.5, 0.38, rot, { w: 800, h: 200, size: 130 });
+    const t = table(o.s * 10.25, 6, 1.4, rot);
+    const c = tableCenser(o.s * 10.25, t.top, 6, 0.36); CEN[o.id] = { ...c, id: o.id, step: o.step, deity: o.deity, short: o.deity }; for (let i = 0; i < 10; i++) addStick(CEN[o.id]);
+    for (const z of [5.4, 6.6]) cushion(o.s * 9.3, z, PI / 2);
+    solid(o.s > 0 ? 9.8 : -12, 4.9, o.s > 0 ? 12 : -9.8, 7.1, 3.2);
+  }
+  // couplets on the front columns of the main hall
+  const mk = txt => textCanvas(170, 1180, (g, W, H) => { g.fillStyle = '#2a0a06'; g.fillRect(0, 0, W, H); g.strokeStyle = '#d9a648'; g.lineWidth = 10; g.strokeRect(5, 5, W - 10, H - 10); g.font = `900 120px ${SERIF}`; g.fillStyle = '#f2c95e'; g.textAlign = 'center'; g.textBaseline = 'middle'; [...txt].forEach((ch, i) => g.fillText(ch, W / 2, 105 + i * 162)); });
+  [['海上慈雲護萬里', 3.2], ['人間福澤照千家', -3.2]].forEach(([t, x]) => mesh(new THREE.PlaneGeometry(0.34, 2.36), std({ map: mk(t), roughness: 0.45, metalness: 0.2 }), x, 3.4, -0.6 + 0.32, ST, false));
+  // palace lanterns by the main shrine
+  for (const s of [-1, 1]) {
+    const g = new THREE.Group(); g.position.set(s * 1.7, 5.0, -11.6); ST.add(g);
+    mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.6, 6), std({ color: 0xffd9a0, emissive: 0xffa040, emissiveIntensity: 1.5, roughness: 0.5, map: lanternT }), 0, 0, 0, g, false);
+    for (const y of [0.33, -0.33]) mesh(new THREE.CylinderGeometry(0.36, 0.33, 0.08, 6), M.gold, 0, y, 0, g, false);
+    mesh(new THREE.ConeGeometry(0.07, 0.4, 8), tasselMat, 0, -0.62, 0, g, false);
+    mesh(new THREE.CylinderGeometry(0.006, 0.006, 1.4, 4), M.gold, 0, 1.05, 0, g, false);
+  }
+  // fortune-slip cabinet on the tiger side of the main hall
+  const CAB = V3(-11.62, 0, -2.6);
+  mesh(box(0.7, 2.1, 1.5), M.lacquerDark, CAB.x, 1.05, CAB.z); solid(-12, CAB.z - 0.8, -11.25, CAB.z + 0.8, 2.2);
+  for (let r = 0; r < 9; r++) for (let c = 0; c < 6; c++) { mesh(box(0.03, 0.2, 0.22), M.lacquer, CAB.x + 0.36, 0.22 + r * 0.215, CAB.z - 0.6 + c * 0.24, ST, false); mesh(FLOWER, M.gold, CAB.x + 0.39, 0.22 + r * 0.215, CAB.z - 0.6 + c * 0.24, ST, false).scale.setScalar(0.35); }
+  mesh(new THREE.PlaneGeometry(1.1, 0.34), std({ map: boardTex('籤　詩', { w: 512, h: 160, size: 92 }), roughness: 0.5 }), CAB.x + 0.36, 2.35, CAB.z, ST, false).rotation.y = PI / 2;
+  // courtyard: gold-paper furnace on the tiger side, potted plants
+  const JL = V3(-5.6, 0, 7.5); ZONE_EXTRA.jl = JL;
+  mesh(box(1.9, 0.3, 1.9), M.stone, JL.x, 0.15, JL.z); mesh(box(1.5, 1.6, 1.5), M.brick, JL.x, 1.1, JL.z);
+  mesh(box(0.04, 0.72, 0.62), new THREE.MeshBasicMaterial({ color: 0x150603 }), JL.x + 0.76, 0.95, JL.z, ST, false);
+  mesh(box(1.95, 0.15, 1.95), M.stone, JL.x, 1.97, JL.z); mesh(box(1.1, 0.7, 1.1), M.brick, JL.x, 2.4, JL.z);
+  const rf = mesh(new THREE.ConeGeometry(1.05, 0.8, 4), roofMat(2, 2), JL.x, 3.15, JL.z); rf.rotation.y = PI / 4;
+  mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.7, 10), M.brick, JL.x, 3.85, JL.z); mesh(new THREE.SphereGeometry(0.14, 10, 8), M.gold, JL.x, 4.3, JL.z);
+  solid(JL.x - 0.98, JL.z - 0.98, JL.x + 0.98, JL.z + 0.98, 4.4);
+  for (const [x, z] of [[-7.1, 0.9], [7.1, 0.9], [-7.1, 11.1], [7.1, 11.1]]) {
+    mesh(new THREE.LatheGeometry(V2([[0.001, 0], [0.32, 0], [0.42, 0.5], [0.45, 0.55], [0.001, 0.55]]), 20), std({ color: 0x3a5a7a, roughness: 0.3, metalness: 0.1 }), x, 0, z);
+    mesh(new THREE.CircleGeometry(0.42, 16), M.soil, x, 0.54, z).rotation.x = -PI / 2;
+    for (let i = 0; i < 6; i++) mesh(new THREE.SphereGeometry(0.32, 12, 8), M.foliage, x + rnd(-0.25, 0.25), 0.95 + rnd(0, 0.5), z + rnd(-0.25, 0.25));
+    pillar(x, z, 0.48, 1.6);
+  }
+}
+// 光明燈 walls in both corridors
+const lampWalls = [];
+{
+  const frameG = box(0.05, 0.34, 0.34), figG = new THREE.CapsuleGeometry(0.035, 0.06, 4, 8), bulbG = new THREE.SphereGeometry(0.022, 8, 6), bulbM = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const pt = boardTex('光 明 燈', { w: 512, h: 128, size: 78, bg: '#5a0f08' });
+  for (const s of [-1, 1]) for (const [z0, z1] of [[0.4, 3.8], [8.2, 11.6]]) {
+    const ROWS = 7, COLS = Math.floor((z1 - z0) / 0.4), zc = (z0 + z1) / 2;
+    mesh(box(0.12, 3.3, z1 - z0 + 0.2), M.lacquerDark, s * 11.86, 0.55 + 1.65, zc);
+    for (let r = 0; r <= ROWS; r++) mesh(box(0.42, 0.04, z1 - z0 + 0.2), M.gold, s * 11.68, 0.62 + r * 0.42, zc, ST, false);
+    const fr = new THREE.InstancedMesh(frameG, M.carvedGold, ROWS * COLS), fi = new THREE.InstancedMesh(figG, M.gold, ROWS * COLS), bu = new THREE.InstancedMesh(bulbG, bulbM, ROWS * COLS);
+    const cells = [];
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const i = r * COLS + c, y = 0.84 + r * 0.42, z = z0 + 0.2 + c * 0.4;
+      tmpO.position.set(s * 11.78, y, z); tmpO.rotation.set(0, 0, 0); tmpO.scale.set(1, 1, 1); tmpO.updateMatrix(); fr.setMatrixAt(i, tmpO.matrix);
+      tmpO.position.set(s * 11.7, y + 0.02, z); tmpO.updateMatrix(); fi.setMatrixAt(i, tmpO.matrix);
+      tmpO.position.set(s * 11.6, y - 0.11, z); tmpO.updateMatrix(); bu.setMatrixAt(i, tmpO.matrix);
+      const lit = srand() < 0.78; bu.setColorAt(i, lit ? new THREE.Color(2.2, 1.35, 0.55) : new THREE.Color(0.22, 0.12, 0.05)); cells.push({ i, lit, pos: V3(s * 11.6, y - 0.11, z) });
+    }
+    scene.add(fr, fi, bu); lampWalls.push({ s, bu, cells, zc });
+    mesh(new THREE.PlaneGeometry(1.6, 0.4), std({ map: pt, roughness: 0.5, emissive: 0xffffff, emissiveMap: pt, emissiveIntensity: 0.12 }), s * 11.78, 3.95, zc, ST, false).rotation.y = -s * PI / 2;
+    solid(s > 0 ? 11.45 : -12, z0 - 0.1, s > 0 ? 12 : -11.45, z1 + 0.1, 3.9, false);
+  }
+}
+
+/* ================= flames ================= */
+const glowM = new THREE.SpriteMaterial({ map: glowTex(), color: 0xffd9a0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+const FLAMEG = new THREE.ConeGeometry(0.018, 0.07, 10);
+ST.updateMatrixWorld(true);
+const flameObjs = flames.map(f => { const p = f.local.clone().applyMatrix4(f.parent.matrixWorld); const m = new THREE.Mesh(FLAMEG, M.flame); m.position.copy(p); m.scale.setScalar(f.s); scene.add(m); const sp = new THREE.Sprite(glowM); sp.position.copy(p); sp.scale.setScalar(0.28 * f.s); scene.add(sp); return { m, sp, s: f.s, ph: Math.random() * 9 }; });
+// furnace fire
+const fireM = new THREE.SpriteMaterial({ map: glowTex('rgba(255,200,90,1)'), color: 0xff9a40, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+const furnaceGlow = []; for (let i = 0; i < 3; i++) { const s = new THREE.Sprite(fireM); s.position.set(ZONE_EXTRA.jl.x + 0.72, 0.8 + i * 0.12, ZONE_EXTRA.jl.z + (i - 1) * 0.15); s.scale.setScalar(0.5); scene.add(s); furnaceGlow.push(s); }
+
+/* ================= avatars ================= */
+const SHIRTS = {
+  ama: std({ map: floralTex('#f4d5cf', ['#d6334a', '#f08aa0', '#ffffff']), roughness: 0.8 }),
+  aunt: std({ map: floralTex('#c8283a', ['#f5d35a', '#2f6fb5', '#ffffff'], '#2f7a4a'), roughness: 0.8 }),
+  akong: std({ color: 0xf7f6f0, roughness: 0.85 }), student: std({ color: 0xc9b37e, roughness: 0.8 }), kid: std({ color: 0xd23a2a, roughness: 0.75 }), keeper: std({ color: 0x2d4f7a, roughness: 0.75 })
+};
+const PANTS = { ama: 0x2a2f4a, aunt: 0x1f1d22, akong: 0x55565c, student: 0x1f2a44, kid: 0x22305a, keeper: 0x1a1a1a };
+const HAIR = { ama: 0xcfc8bf, aunt: 0x3a2418, akong: 0xcfc8bf, student: 0x1d1a19, kid: 0x1d1a19, keeper: 0xb8b2aa };
+const FACEM = { normal: std({ map: faceTex('normal'), transparent: true, roughness: 0.6 }), happy: std({ map: faceTex('happy'), transparent: true, roughness: 0.6 }) };
+const tagM = std({ map: textCanvas(128, 64, (g, W, H) => { g.fillStyle = '#c9b37e'; g.fillRect(0, 0, W, H); g.fillStyle = '#2f4f9a'; g.font = `700 40px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('三〇一', W / 2, H / 2 + 2); }), roughness: 0.8 });
+const charmM = (() => { const [c, g] = cv(64, 80); g.fillStyle = '#f2c94c'; g.fillRect(0, 0, 64, 80); g.strokeStyle = '#a3241a'; g.lineWidth = 6; g.strokeRect(6, 6, 52, 68); g.fillStyle = '#a3241a'; g.fillRect(28, 16, 8, 48); return std({ map: T(c), roughness: 0.7 }); })();
+const tigerFaceM = std({ map: textCanvas(128, 96, (g, W, H) => { g.fillStyle = '#f08a1c'; g.fillRect(0, 0, W, H); g.fillStyle = '#2a1a10'; g.fillRect(56, 6, 16, 10); g.fillRect(40, 22, 48, 8); g.fillRect(56, 38, 16, 10); for (const s of [-1, 1]) { g.fillStyle = '#fff'; g.beginPath(); g.arc(64 + s * 30, 66, 12, 0, TAU); g.fill(); g.fillStyle = '#2a1a10'; g.beginPath(); g.arc(64 + s * 30, 68, 6, 0, TAU); g.fill(); } }), roughness: 0.7 });
+const AG = { leg: new THREE.CapsuleGeometry(0.066, 0.13, 4, 10), torso: new THREE.CapsuleGeometry(0.16, 0.13, 6, 16), head: new THREE.SphereGeometry(0.27, 28, 20), face: new THREE.SphereGeometry(0.2716, 28, 20), arm: new THREE.CapsuleGeometry(0.05, 0.13, 4, 10), hand: new THREE.SphereGeometry(0.055, 12, 10), shoe: new THREE.SphereGeometry(0.075, 12, 8) };
+function makeAvatar(kind) {
+  const root = new THREE.Group(); scene.add(root);
+  const shirt = SHIRTS[kind], pants = std({ color: PANTS[kind], roughness: 0.8 }), hair = std({ color: HAIR[kind], roughness: 0.55 });
+  const legs = [];
+  for (const s of [-1, 1]) {
+    const p = new THREE.Group(); p.position.set(s * 0.075, 0.3, 0); root.add(p);
+    mesh(AG.leg, kind === 'akong' ? pants : pants, 0, -0.13, 0, p);
+    if (kind === 'akong') { mesh(box(0.1, 0.03, 0.18), M.white, 0, -0.27, 0.02, p); mesh(box(0.11, 0.035, 0.06), M.blueTile, 0, -0.245, 0.05, p); }
+    else mesh(AG.shoe, std({ color: kind === 'kid' ? 0xc0261a : kind === 'ama' ? 0x6a3a7a : 0x2a221e, roughness: 0.6 }), 0, -0.255, 0.025, p).scale.set(1, 0.6, 1.35);
+    legs.push(p);
+  }
+  const hips = new THREE.Group(); hips.position.y = 0.3; root.add(hips);
+  mesh(AG.torso, shirt, 0, 0.2, 0, hips).scale.z = 0.86;
+  if (kind === 'student') mesh(new THREE.PlaneGeometry(0.075, 0.035), tagM, 0.07, 0.27, 0.142, hips, false);
+  else if (kind !== 'akong') mesh(new THREE.PlaneGeometry(0.06, 0.08), charmM, 0, 0.22, 0.143, hips, false);
+  if (kind === 'keeper') { const tw = mesh(box(0.08, 0.02, 0.32), M.white, 0.12, 0.38, 0, hips); tw.rotation.z = -0.4; }
+  const head = new THREE.Group(); head.position.y = 0.63; hips.add(head);
+  mesh(AG.head, M.skin, 0, 0, 0, head);
+  mesh(AG.face, kind === 'ama' || kind === 'akong' || kind === 'keeper' ? FACEM.happy : FACEM.normal, 0, 0, 0, head, false);
+  if (kind === 'akong') {
+    const pts = []; for (let i = 0; i <= 16; i++) { const a = 0.85 * PI + i / 16 * 1.3 * PI; pts.push(V3(Math.cos(a) * 0.255, -0.02 + Math.sin(i / 16 * PI) * 0.02, Math.sin(a) * 0.255)); }
+    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.065, 8), hair, 0, 0, 0, head);
+    for (const s of [-1, 1]) { const r = mesh(new THREE.TorusGeometry(0.055, 0.009, 6, 18), M.black, s * 0.085, 0.01, 0.262, head, false); r.rotation.y = s * 0.15; }
+    mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.06, 4), M.black, 0, 0.02, 0.27, head, false).rotation.z = PI / 2;
+  } else if (kind === 'kid') {
+    mesh(new THREE.SphereGeometry(0.29, 24, 14, 0, TAU, 0, 1.4), M.tiger, 0, 0, 0, head).rotation.x = -0.2;
+    for (const s of [-1, 1]) mesh(new THREE.SphereGeometry(0.075, 10, 8), M.tiger, s * 0.17, 0.23, -0.02, head);
+    const tf = mesh(new THREE.PlaneGeometry(0.2, 0.15), tigerFaceM, 0, 0.2, 0.2, head, false); tf.rotation.x = -0.75;
+  } else {
+    const cap = mesh(new THREE.SphereGeometry(0.285, 28, 14, 0, TAU, 0, kind === 'student' ? 1.15 : 1.25), hair, 0, 0, 0, head); cap.rotation.x = -0.34;
+    if (kind === 'ama') { mesh(new THREE.SphereGeometry(0.11, 14, 10), hair, 0, 0.17, -0.22, head); mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.26, 6), M.gold, 0, 0.18, -0.24, head, false).rotation.z = PI / 2.4; }
+    if (kind === 'aunt') for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; mesh(new THREE.SphereGeometry(0.075, 10, 8), hair, Math.cos(a) * 0.2, 0.17 + (i % 2) * 0.04, Math.sin(a) * 0.2 - 0.04, head); }
+    if (kind === 'student' || kind === 'keeper') mesh(new THREE.SphereGeometry(0.07, 12, 10), hair, 0, 0.27, -0.06, head);
+  }
+  const arms = [];
+  const armMat = kind === 'akong' ? M.skin : shirt;
+  for (const s of [-1, 1]) { const p = new THREE.Group(); p.position.set(s * 0.2, 0.3, 0); hips.add(p); mesh(AG.arm, armMat, 0, -0.1, 0, p); mesh(AG.hand, M.skin, 0, -0.2, 0, p); arms.push(p); }
+  const inc = new THREE.Group(); inc.position.set(0, 0.24, 0.21); inc.rotation.x = 0.25; hips.add(inc); inc.visible = false;
+  for (let i = 0; i < 3; i++) { mesh(stickGeo, M.stick, (i - 1) * 0.022, 0.12, 0, inc, false); mesh(tipGeo, M.tip, (i - 1) * 0.022, 0.29, 0, inc, false); }
+  const sc = kind === 'kid' ? 0.84 : kind === 'ama' ? 0.95 : 1; root.scale.setScalar(sc);
+  return { root, hips, legs, arms, head, inc, kind, t: Math.random() * 9, holding: false, bowT: -1, bowN: 3, speed: 0, kneel: false, hunch: kind === 'ama' || kind === 'akong' ? 0.07 : 0 };
+}
+function animAvatar(a, dt) {
+  a.t += dt;
+  const walking = a.speed > 0.1, w = a.t * 9.5, k = Math.min(1, dt * 12);
+  const kneel = a.kneel && a.bowT >= 0;
+  const legA = walking ? Math.sin(w) * 0.65 : 0;
+  a.legs[0].rotation.x += ((kneel ? 1.45 : legA) - a.legs[0].rotation.x) * k;
+  a.legs[1].rotation.x += ((kneel ? 1.45 : -legA) - a.legs[1].rotation.x) * k;
+  a.root.position.y += ((kneel ? -0.2 * a.root.scale.y : 0) - a.root.position.y) * k;
+  a.hips.position.y = 0.3 + (walking ? Math.abs(Math.sin(w)) * 0.03 : Math.sin(a.t * 2) * 0.005);
+  const pray = a.holding || a.bowT >= 0;
+  a.arms.forEach((p, i) => {
+    const s = i ? 1 : -1;
+    const tx = pray ? -1.15 : walking ? (i ? 1 : -1) * Math.sin(w) * 0.55 : 0, tz = pray ? -s * 0.42 : s * 0.08;
+    p.rotation.x += (tx - p.rotation.x) * k; p.rotation.z += (tz - p.rotation.z) * k;
+  });
+  let target = a.hunch;
+  if (a.bowT >= 0) {
+    const prev = a.bowT; a.bowT += dt; const cyc = 1.1, n = a.bowN || 3;
+    if ((Math.floor(prev / cyc) !== Math.floor(a.bowT / cyc) || prev === 0) && a === P && a.bowT < cyc * n) sfxBell();
+    target += Math.sin(((a.bowT % cyc) / cyc) * PI) ** 2 * 0.55;
+    if (a.bowT >= cyc * n) { a.bowT = -1; target = a.hunch; const cb = a.onBowDone; a.onBowDone = null; if (cb) cb(); }
+  }
+  a.hips.rotation.x += (target - a.hips.rotation.x) * Math.min(1, dt * 10);
+  a.inc.visible = a.holding;
+}
+let P = makeAvatar('ama');
+P.root.position.set(0, 0, 26); P.root.rotation.y = PI;
+const NPC_DEF = [
+  { kind: 'ama', p: [-1, -3.3], r: PI, kneel: true, loop: true },
+  { kind: 'akong', p: [2, -3.3], r: PI, kneel: true, loop: true },
+  { kind: 'student', p: [-9.1, -7.7], r: PI, loop: true, holding: true, kneel: true },
+  { kind: 'aunt', p: [9.3, 6.6], r: PI / 2, kneel: true, loop: true },
+  { kind: 'keeper', p: [11.0, 12.9], r: -PI / 2 },
+  { kind: 'kid', p: [-3.9, 9.1], r: -2.3 },
+  { kind: 'aunt', p: [-11.0, 2.0], r: -PI / 2 }
+];
+const NPC = NPC_DEF.map((d, i) => { const n = makeAvatar(d.kind); n.root.position.set(d.p[0], 0, d.p[1]); n.root.rotation.y = d.r; n.loop = d.loop; n.kneel = !!d.kneel; n.holding = !!d.holding; n.nextBow = 1.5 + i * 1.7; return n; });
+
+/* ================= lights ================= */
+scene.add(new THREE.HemisphereLight(0xdfe8f5, 0x6a4a30, 0.55));
+const sun = new THREE.DirectionalLight(0xffe2b8, 3.0);
+sun.position.set(14, 24, 36); sun.target.position.set(0, 0, 2); scene.add(sun, sun.target);
+sun.castShadow = true; sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
+Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 5, far: 110 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+const spot = new THREE.SpotLight(0xffd8a0, 18, 13, 0.42, 0.7, 1.6); spot.position.set(0, 6.6, -6.2); spot.target.position.set(0, 2.8, -13.1); scene.add(spot, spot.target);
+const altarL = new THREE.PointLight(0xffa452, 6, 9, 1.6); altarL.position.set(0, 2.0, -6.8); scene.add(altarL);
+for (const [x, y, z, i] of [[-3.2, 4.8, -3, 5], [3.2, 4.8, -3, 5], [9.1, 2.8, -10.0, 4], [-9.1, 2.8, -10.0, 4], [0, 4.2, 15.2, 3]]) { const l = new THREE.PointLight(0xff9a50, i, 9, 1.6); l.position.set(x, y, z); scene.add(l); }
+
+/* ================= smoke & fire particles ================= */
+const smokeT = smokeTex(); const smoke = [];
+for (let i = 0; i < 220; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeT, color: 0xd9cdbf, transparent: true, opacity: 0, depthWrite: false })); s.visible = false; scene.add(s); smoke.push({ s, life: 0, max: 1, v: new THREE.Vector3(), rot: 0, str: 1 }); }
+let smokeIdx = 0; const tmpV = new THREE.Vector3();
+function puff(p, str = 1) {
+  const o = smoke[smokeIdx = (smokeIdx + 1) % smoke.length]; o.s.position.copy(p).add(tmpV.set(rnd(-0.03, 0.03), 0, rnd(-0.03, 0.03)));
+  o.life = 0; o.max = rnd(3.5, 6); o.v.set(rnd(-0.04, 0.04), rnd(0.22, 0.38), rnd(-0.04, 0.04)); o.str = str; o.s.visible = true; o.s.material.rotation = rnd(0, TAU); o.rot = rnd(-0.3, 0.3);
+}
+const emitters = [
+  { p: CEN.tian.top.clone().add(V3(0, 0.3, 0)), rate: 4, acc: 0, spread: 0.35, str: 1.2 },
+  { p: CEN.mazu.top.clone().add(V3(0, 0.3, 0)), rate: 3.5, acc: 0, spread: 0.3, str: 1.1 },
+  { p: CEN.guan.top.clone().add(V3(0, 0.25, 0)), rate: 2.5, acc: 0, spread: 0.15, str: 0.8 },
+  { p: CEN.wenc.top.clone().add(V3(0, 0.25, 0)), rate: 2.5, acc: 0, spread: 0.15, str: 0.8 },
+  { p: CEN.tudi.top.clone().add(V3(0, 0.12, 0)), rate: 1.2, acc: 0, spread: 0.05, str: 0.5 },
+  { p: CEN.zhus.top.clone().add(V3(0, 0.12, 0)), rate: 1.2, acc: 0, spread: 0.05, str: 0.5 },
+  { p: CEN.mazuTable.top.clone().add(V3(0, 0.12, 0)), rate: 0.7, acc: 0, spread: 0.05, str: 0.5 },
+  { p: V3(ZONE_EXTRA.jl.x, 4.2, ZONE_EXTRA.jl.z), rate: 1.5, acc: 0, spread: 0.1, str: 1.4 }
+];
+const pEm = { p: new THREE.Vector3(), rate: 3, acc: 0, spread: 0.01, str: 0.5 }, nEm = { p: new THREE.Vector3(), rate: 2, acc: 0, spread: 0.01, str: 0.45 };
+const fire = []; for (let i = 0; i < 60; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('rgba(255,210,120,1)'), color: 0xff8a30, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); s.visible = false; scene.add(s); fire.push({ s, life: 0, max: 1, v: new THREE.Vector3() }); }
+let fireIdx = 0;
+function spark(p, big) { const o = fire[fireIdx = (fireIdx + 1) % fire.length]; o.s.position.copy(p); o.life = 0; o.max = big ? rnd(0.8, 1.5) : rnd(0.4, 0.8); o.v.set(rnd(-0.2, 0.2), rnd(0.6, 1.4), rnd(-0.2, 0.2)); o.s.visible = true; o.big = big; }
+
+/* ================= moon blocks ================= */
+function moonBlock() {
+  const g = new THREE.Group(); g.rotation.order = 'YXZ';
+  const bend = geo => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, p.getZ(i) + (x / 0.1) ** 2 * 0.04); } geo.computeVertexNormals(); return geo; };
+  mesh(bend(new THREE.SphereGeometry(0.1, 28, 12, 0, TAU, 0, PI / 2).scale(1, 0.42, 0.48)), new THREE.MeshPhysicalMaterial({ color: 0x9e1a10, roughness: 0.35, clearcoat: 0.8 }), 0, 0, 0, g);
+  mesh(bend(new THREE.CircleGeometry(0.1, 28).rotateX(PI / 2).scale(1, 1, 0.48)), std({ color: 0xd9643f, roughness: 0.6, side: THREE.DoubleSide }), 0, 0.001, 0, g);
+  return g;
+}
+const blocks = [moonBlock(), moonBlock()]; blocks.forEach(b => { b.visible = false; scene.add(b); });
+for (const [i, x] of [[0, -0.66], [1, -0.55]]) { const b = moonBlock(); b.position.set(x, 1.03, -7.6 + (i ? 0.03 : -0.03)); b.rotation.y = i ? 0.4 : -0.3; b.scale.setScalar(0.7); ST.add(b); }
+let toss = null;
+const JIAO = {
+  sheng: { name: '聖筊', d: '一平一凸：神明應允、贊同。', faces: [0, 1] },
+  xiao: { name: '笑筊', d: '兩個平面朝上：神明笑而不答，可能問題不夠清楚，或答案你心裡已經有數。換個問法再請示。', faces: [1, 1] },
+  yin: { name: '陰筊', d: '兩個凸面朝上：神明不贊同，或時機還沒到。想一想再請示。', faces: [0, 0] }
+};
+function startToss(cb) {
+  const r = Math.random(), key = r < 0.5 ? 'sheng' : r < 0.75 ? 'xiao' : 'yin';
+  P.root.rotation.y = PI;
+  const f = V3(0, 0, -1), rt = V3(-1, 0, 0);
+  const start = P.root.position.clone().add(f.clone().multiplyScalar(0.3)).setY(0.95);
+  const faces = JIAO[key].faces.slice(); if (key === 'sheng' && Math.random() < 0.5) faces.reverse();
+  toss = { t: 0, key, cb, items: blocks.map((b, i) => {
+    const end = P.root.position.clone().add(f.clone().multiplyScalar(0.8)).add(rt.clone().multiplyScalar(i ? 0.2 : -0.2)); end.z = Math.max(end.z, -6.55);
+    b.visible = true; const flip = faces[i] ? PI : 0;
+    return { b, start, end, flip, spin: TAU * (2 + Math.floor(Math.random() * 2)) * (Math.random() < 0.5 ? -1 : 1), yaw: rnd(0, TAU), restY: faces[i] ? 0.042 : 0.002, landed: false };
+  }) };
+}
+function updateToss(dt) {
+  if (!toss) return; toss.t += dt; const D = 0.9;
+  for (const it of toss.items) {
+    const u = Math.min(1, toss.t / D), e = 1 - (1 - u) ** 2;
+    it.b.position.lerpVectors(it.start, it.end, e);
+    it.b.position.y = THREE.MathUtils.lerp(it.start.y, it.restY, u) + Math.sin(u * PI) * 0.55;
+    it.b.rotation.y = it.yaw * u; it.b.rotation.x = it.flip + it.spin * (1 - e);
+    if (u >= 1) { const k = toss.t - D; it.b.position.y = it.restY + Math.abs(Math.sin(k * 18)) * Math.exp(-k * 9) * 0.05; it.b.rotation.z = it.flip ? Math.sin(k * 14) * Math.exp(-k * 5) * 0.25 : 0; if (!it.landed) { it.landed = true; sfxClack(); } }
+  }
+  if (toss.t > D + 0.7 && !toss.done) { toss.done = true; const cb = toss.cb, key = toss.key; busy = false; cb && cb(key); }
+}
+
+/* ================= sound: effects and an original 北管-style loop ================= */
+const AUD = { ac: null, music: null, sfx: null, musicOn: true, sfxOn: true, noise: null };
+function audio() {
+  if (!AUD.ac) {
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)(); AUD.ac = ac;
+      const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 3; comp.connect(ac.destination);
+      const len = Math.floor(ac.sampleRate * 2.2), ir = ac.createBuffer(2, len, ac.sampleRate);
+      for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+      const conv = ac.createConvolver(); conv.buffer = ir; const wet = ac.createGain(); wet.gain.value = 0.22; conv.connect(wet).connect(comp);
+      AUD.music = ac.createGain(); AUD.music.gain.value = AUD.musicOn ? 0.3 : 0; AUD.music.connect(comp); AUD.music.connect(conv);
+      AUD.sfx = ac.createGain(); AUD.sfx.gain.value = AUD.sfxOn ? 1 : 0; AUD.sfx.connect(comp); AUD.sfx.connect(conv);
+      const nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1; AUD.noise = nb;
+    } catch (e) { AUD.ac = null; }
+  }
+  if (AUD.ac && AUD.ac.state === 'suspended') AUD.ac.resume().catch(() => {});
+  return AUD.ac;
+}
+function nz(t, freq, dur, vol, dest, type = 'bandpass', q = 3) {
+  const ac = AUD.ac; const s = ac.createBufferSource(); s.buffer = AUD.noise; const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); s.connect(f).connect(g).connect(dest); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+}
+function tone(t, f, dur, vol, dest, type = 'sine', f2) {
+  const ac = AUD.ac; const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur * 0.6);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(g).connect(dest); o.start(t); o.stop(t + dur + 0.05);
+}
+function sfxBell() { if (!audio()) return; const t = AUD.ac.currentTime; [[392, 1], [988, 0.45], [1590, 0.25], [2340, 0.12]].forEach(([f, a]) => tone(t, f, 3.2, 0.14 * a, AUD.sfx)); }
+function sfxClack() { if (!audio()) return; const t = AUD.ac.currentTime; nz(t, 1700, 0.07, 1.2, AUD.sfx); nz(t + 0.07, 1500, 0.05, 0.6, AUD.sfx); }
+function sfxRattle(d = 1.5) { if (!audio()) return; const t0 = AUD.ac.currentTime; for (let t = 0; t < d; t += rnd(0.04, 0.09)) nz(t0 + t, rnd(2200, 3200), 0.04, 0.35, AUD.sfx); }
+function sfxWhoosh() { if (!audio()) return; nz(AUD.ac.currentTime, 600, 0.9, 0.5, AUD.sfx, 'lowpass', 0.7); }
+// instruments
+function suona(t, f, dur, pf) {
+  const ac = AUD.ac, out = ac.createGain();
+  out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(0.2, t + 0.025); out.gain.setValueAtTime(0.18, Math.max(t + 0.03, t + dur - 0.05)); out.gain.linearRampToValueAtTime(0, t + dur);
+  const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 0.7;
+  const pk = ac.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 2900; pk.gain.value = 7; pk.Q.value = 1.2;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200;
+  bp.connect(pk).connect(lp).connect(out).connect(AUD.music);
+  const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 5.8; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * 0.008, t + Math.min(0.25, dur * 0.6)); lfo.connect(lg);
+  for (const [type, det, amp] of [['sawtooth', -6, 0.6], ['sawtooth', 7, 0.6], ['square', 0, 0.22]]) {
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.detune.value = det;
+    if (pf) { o.frequency.setValueAtTime(pf, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.035); } else o.frequency.setValueAtTime(f, t);
+    lg.connect(o.frequency); g.gain.value = amp; o.connect(g).connect(bp); o.start(t); o.stop(t + dur + 0.03);
+  }
+  lfo.start(t); lfo.stop(t + dur + 0.03);
+}
+const drum = (t, v = 1) => { tone(t, 115, 0.42, 0.5 * v, AUD.music, 'sine', 50); nz(t, 800, 0.05, 0.22 * v, AUD.music, 'lowpass', 0.8); };
+const cymbal = (t, open, v = 1) => nz(t, 6500, open ? 0.9 : 0.16, 0.2 * v, AUD.music, 'highpass', 0.6);
+const gong = (t, v = 1) => { [[98, 1], [143, 0.6], [201, 0.45], [263, 0.3], [331, 0.2]].forEach(([f, a]) => tone(t, f * 1.02, 3, 0.15 * a * v, AUD.music, 'sine', f * 0.97)); nz(t, 500, 0.15, 0.12 * v, AUD.music, 'lowpass', 0.8); };
+const bell2 = (t, v = 1) => tone(t, 820, 0.55, 0.1 * v, AUD.music, 'triangle', 1020);
+const MIDI = { D4: 62, E4: 64, 'F#4': 66, A4: 69, B4: 71, D5: 74, E5: 76 }, mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+const PH_A = [['A4', 1], ['B4', 0.5], ['A4', 0.5], ['F#4', 1], ['E4', 1], ['F#4', 0.5], ['A4', 0.5], ['B4', 1], ['A4', 2], ['D5', 1], ['B4', 0.5], ['A4', 0.5], ['B4', 1], ['D5', 1], ['E5', 1.5], ['D5', 0.5], ['B4', 2], ['A4', 1], ['B4', 0.5], ['D5', 0.5], ['B4', 1], ['A4', 1], ['F#4', 1], ['E4', 0.5], ['F#4', 0.5], ['A4', 2], ['E4', 1], ['F#4', 0.5], ['E4', 0.5], ['D4', 1], ['E4', 1], ['D4', 4]];
+const PH_B = [['D5', 1], ['E5', 1], ['D5', 0.5], ['B4', 0.5], ['A4', 1], ['B4', 1], ['A4', 0.5], ['F#4', 0.5], ['E4', 2], ['F#4', 1], ['A4', 1], ['B4', 1], ['D5', 1], ['A4', 1.5], ['B4', 0.5], ['A4', 2], ['E5', 1], ['D5', 0.5], ['E5', 0.5], ['D5', 1], ['B4', 1], ['A4', 1], ['B4', 1], ['A4', 0.5], ['F#4', 0.5], ['E4', 1], ['D4', 1], ['E4', 1], ['F#4', 1], ['A4', 1], ['E4', 2], ['D4', 2]];
+const EVENTS = []; let LOOP_BEATS = 0;
+{
+  let b = 0; const ORDER = ['perc', 'A', 'B', 'perc', 'A', 'B'];
+  const percBars = (start, bars) => { for (let k = 0; k < bars; k++) { const t0 = start + k * 4; if (k === bars - 1) { EVENTS.push([t0, 'g'], [t0, 'co'], [t0 + 1, 'c'], [t0 + 2, 'b'], [t0 + 3, 'd'], [t0 + 3, 'c']); } else { for (let i = 0; i < 8; i++) EVENTS.push([t0 + i * 0.5, 'd', 0.4 + i * 0.08]); EVENTS.push([t0 + 3, 'co']); } } };
+  for (const sec of ORDER) {
+    if (sec === 'perc') { percBars(b, 2); b += 8; continue; }
+    const ph = sec === 'A' ? PH_A : PH_B; let t = b, prev = null;
+    EVENTS.push([b, 'g', 0.8]);
+    for (const [n, d] of ph) { const f = mtof(MIDI[n]); if (d >= 1 && prev) { const up = mtof(MIDI[n] + 2); EVENTS.push([t - 0.08, 'n', up, 0.08, null]); } EVENTS.push([t, 'n', f, d * 0.95, prev]); prev = f; t += d; }
+    for (let k = 0; k < 8; k++) { const t0 = b + k * 4; EVENTS.push([t0, 'd', 1], [t0 + 2, 'd', 0.7], [t0 + 3.5, 'd', 0.5], [t0 + 1, 'c', 0.8], [t0 + 3, 'c', 0.8], [t0 + 1.5, 'b', 0.6]); }
+    b += 32;
+  }
+  LOOP_BEATS = b; EVENTS.sort((a, c) => a[0] - c[0]);
+}
+const BEAT = 60 / 100; let musT0 = 0, musI = 0, musLoop = 0, musTimer = null;
+function playEv(e, t) { const [, k, a, d, pf] = e; if (k === 'n') suona(t, a, d * BEAT, pf); else if (k === 'd') drum(t, a ?? 1); else if (k === 'c') cymbal(t, false, a ?? 1); else if (k === 'co') cymbal(t, true); else if (k === 'g') gong(t, a ?? 1); else if (k === 'b') bell2(t, a ?? 1); }
+function musTick() { const ac = AUD.ac; if (!ac) return; const now = ac.currentTime, ahead = now + 0.3; for (let guard = 0; guard < 400; guard++) { const e = EVENTS[musI], t = musT0 + (musLoop * LOOP_BEATS + e[0]) * BEAT; if (t > ahead) break; if (t > now - 0.05) playEv(e, Math.max(t, now)); if (++musI >= EVENTS.length) { musI = 0; musLoop++; } } }
+function musicStart() { if (!audio() || musTimer || !AUD.musicOn) return; musT0 = AUD.ac.currentTime + 0.2; musI = 0; musLoop = 0; musTimer = setInterval(musTick, 50); }
+function musicStop() { clearInterval(musTimer); musTimer = null; }
+
+/* ================= post-processing ================= */
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.5, 0.55, 0.95));
+composer.addPass(new OutputPass());
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 0.8 ? 68 : 55; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
+
+/* ================= movement, collisions, camera ================= */
+function collide(p) {
+  const R = 0.26;
+  if (p.z > ZF + 0.2) { p.x = THREE.MathUtils.clamp(p.x, -28, 28); p.z = Math.min(p.z, 40); }
+  else { p.x = THREE.MathUtils.clamp(p.x, -XW + 0.4, XW - 0.4); p.z = Math.max(p.z, ZB + 0.4); }
+  for (const [a, b, c, d] of boxes) {
+    if (p.x > a - R && p.x < c + R && p.z > b - R && p.z < d + R) {
+      const dl = p.x - (a - R), dr = c + R - p.x, dt = p.z - (b - R), db = d + R - p.z, m = Math.min(dl, dr, dt, db);
+      if (m === dl) p.x = a - R; else if (m === dr) p.x = c + R; else if (m === dt) p.z = b - R; else p.z = d + R;
+    }
+  }
+  const all = circles.concat(NPC.map(n => [n.root.position.x, n.root.position.z, 0.28]));
+  for (const [x, z, r] of all) { const dx = p.x - x, dz = p.z - z, dd = Math.hypot(dx, dz), m = r + R; if (dd < m && dd > 1e-4) { p.x = x + dx / dd * m; p.z = z + dz / dd * m; } }
+}
+const keys = new Set(); const joy = { x: 0, y: 0 };
+const cam = { yaw: 0, pitch: 0.3, dist: 3.8, look: new THREE.Vector3(), lastDrag: 0 };
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA') return;
+  keys.add(e.code);
+  if ((e.code === 'KeyE' || e.code === 'Space') && started && $('#modal').hidden) { const b = $('#acts button'); if (b) { e.preventDefault(); b.click(); } }
+  if (e.code === 'Escape' && !$('#modal').hidden) closeModal();
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+{
+  const el = $('#c'); let drag = null;
+  el.addEventListener('pointerdown', e => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointermove', e => { if (!drag || drag.id !== e.pointerId) return; cam.lastDrag = performance.now(); cam.yaw -= (e.clientX - drag.x) * 0.006; cam.pitch = THREE.MathUtils.clamp(cam.pitch + (e.clientY - drag.y) * 0.004, 0.02, 1.15); drag.x = e.clientX; drag.y = e.clientY; });
+  el.addEventListener('pointerup', () => drag = null); el.addEventListener('pointercancel', () => drag = null);
+  el.addEventListener('wheel', e => { e.preventDefault(); cam.dist = THREE.MathUtils.clamp(cam.dist + e.deltaY * 0.004, 1.6, 8); }, { passive: false });
+  const jz = $('#joy'), kn = $('#knob'); let jid = null;
+  const setJ = e => { const r = jz.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), m = Math.min(1, Math.hypot(dx, dy) / 50), a = Math.atan2(dy, dx); joy.x = Math.cos(a) * m; joy.y = -Math.sin(a) * m; kn.style.transform = `translate(${joy.x * 40}px,${-joy.y * 40}px)`; };
+  jz.addEventListener('pointerdown', e => { jid = e.pointerId; jz.setPointerCapture(jid); setJ(e); });
+  jz.addEventListener('pointermove', e => { if (e.pointerId === jid) setJ(e); });
+  const end = () => { jid = null; joy.x = joy.y = 0; kn.style.transform = ''; };
+  jz.addEventListener('pointerup', end); jz.addEventListener('pointercancel', end);
+}
+let busy = false, started = false;
+function updatePlayer(dt) {
+  let ix = joy.x, iy = joy.y;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) iy += 1; if (keys.has('KeyS') || keys.has('ArrowDown')) iy -= 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1; if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
+  const m = Math.min(1, Math.hypot(ix, iy)); P.speed = 0;
+  if (m > 0.05 && !busy && P.bowT < 0 && $('#modal').hidden) {
+    const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw), rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
+    const n = Math.hypot(ix, iy) || 1, dx = (rx * ix + fx * iy) / n, dz = (rz * ix + fz * iy) / n, sp = 2.6 * m;
+    P.root.position.x += dx * sp * dt; P.root.position.z += dz * sp * dt; collide(P.root.position); P.speed = sp;
+    const target = Math.atan2(dx, dz); let d = target - P.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); P.root.rotation.y += d * Math.min(1, dt * 12);
+    if (iy > 0.3 && performance.now() - cam.lastDrag > 1500) { let cy = P.root.rotation.y + PI - cam.yaw; cy = Math.atan2(Math.sin(cy), Math.cos(cy)); cam.yaw += cy * Math.min(1, dt * 1.2); }
+  }
+}
+const ray = new THREE.Ray(), offs = new THREE.Vector3(), rd = new THREE.Vector3(), hitP = new THREE.Vector3();
+const camGoal = (tgt, pitch, dist, out) => out.copy(tgt).add(offs.set(Math.sin(cam.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(cam.yaw) * Math.cos(pitch)).multiplyScalar(dist));
+const ceilAt = (x, z) => z > ZF + 0.25 ? 16 : z >= ZSC ? HSC : z >= ZMH ? (Math.abs(x) > XC ? HCR : 16) : HMH;
+const inB = p => { if (p.y < 0.35) return false; if (p.z > ZF + 0.25) return Math.abs(p.x) < 28 && p.z < 40 && p.y < 16; if (p.z < ZB + 0.3 || Math.abs(p.x) > XW - 0.3) return false; return p.y < ceilAt(p.x, p.z) - 0.3; };
+function hitDist(from, to) {
+  rd.subVectors(to, from); const L = rd.length(); ray.set(from, rd.divideScalar(L)); let best = Infinity;
+  for (const b of camBoxes) { if (b.containsPoint(from)) continue; if (ray.intersectBox(b, hitP)) { const d = hitP.distanceTo(from); if (d < L + 0.25 && d < best) best = d; } }
+  return best;
+}
+const DBG = { free: null, ts: 1 };
+function updateCamera(dt, t) {
+  if (DBG.free) { camera.position.copy(DBG.free.p); camera.lookAt(DBG.free.l); return; }
+  if (!started) { const a = t * 0.07; cam.look.set(0, 4.5, 15); camera.position.lerp(V3(Math.sin(a) * 9, 3.6 + Math.sin(t * 0.2) * 0.5, 31 + Math.cos(a) * 3), 0.04); camera.lookAt(cam.look); return; }
+  const tgt = P.root.position.clone().add(V3(0, 1.05, 0));
+  const goal = new THREE.Vector3(); let pitch = cam.pitch, d = cam.dist;
+  camGoal(tgt, pitch, d, goal);
+  while (!inB(goal) && d > 1.5) { d -= 0.15; camGoal(tgt, pitch, d, goal); }
+  while (!inB(goal) && pitch < 1.2) { pitch += 0.1; camGoal(tgt, pitch, d, goal); }
+  for (let i = 0; i < 6 && pitch < 1.0 && hitDist(tgt, goal) < Infinity; i++) { pitch = Math.min(1.0, pitch + 0.12); camGoal(tgt, pitch, d, goal); }
+  const hd = hitDist(tgt, goal); if (hd < Infinity) { d = Math.max(0.8, hd - 0.3); camGoal(tgt, pitch, d, goal); }
+  camera.position.lerp(goal, 1 - Math.exp(-dt * 8)); cam.look.lerp(tgt, 1 - Math.exp(-dt * 10)); camera.lookAt(cam.look);
+}
+
+/* ================= worship flow & UI ================= */
+const S = { done: new Set(), got: false, sticks: 0, gold: false, burned: false, pendingQian: 0, confirmed: false, taken: false, lastQian: 0, lamp: false };
+const QIAN = [
+  ['上上', '春潮初漲送輕舟，兩岸桃花逐水流。', '但守本心行正道，何須回首問前由。', '諸事順遂，宜積極進取。', ['穩中有得', '可放手擴展', '良緣近在身邊', '平安', '順風順水']],
+  ['中吉', '雲遮明月暫無光，靜待風來霧自涼。', '一夜更深星斗轉，天明依舊滿庭芳。', '先暗後明，耐心等待即可。', ['遲些才到', '先守成', '慢熱可成', '注意作息', '稍延為佳']],
+  ['下', '逆水行舟浪正狂，強撐反恐折桅檣。', '不如泊岸修篷槳，待到潮平再啟航。', '時機未到，宜退一步整頓。', ['勿冒進', '暫緩計畫', '多溝通', '宜休養', '改期較好']],
+  ['上吉', '門前喜鵲報佳音，久旱田園雨滿林。', '積善之家多福慶，莫忘當初一片心。', '喜事將臨，記得感恩。', ['有進帳', '有貴人相助', '可成', '漸入佳境', '吉']],
+  ['中平', '一盞孤燈照夜長，書窗寒影伴秋霜。', '功夫不負勤耕者，來歲春風自有香。', '努力會有回報，只是需要時間。', ['小有所得', '苦盡甘來', '隨緣', '注意保暖', '平順']],
+  ['中吉', '兩條岔路各東西，莫被浮雲眼目迷。', '問取心中真所願，回頭方見舊橋堤。', '面臨選擇時，回到初心。', ['守住本業', '不急著換跑道', '舊識較佳', '平安', '近吉遠平']],
+  ['中平', '沙上樓臺不耐風，眼前華麗轉頭空。', '先將根基深深立，再起高堂勢更隆。', '根基未穩，先把基礎打好。', ['勿貪快', '補強基礎', '多了解彼此', '調養根本', '平']],
+  ['上上', '千帆過盡見晴川，海闊天空任往還。', '舊日風波今已定，一輪紅日上東山。', '難關已過，前景開闊。', ['大吉', '可升遷', '圓滿', '康復有望', '大吉']],
+  ['中吉', '燕子銜泥築新巢，一來一往不辭勞。', '莫嫌今日功夫細，他日安居勝舊寮。', '積少成多，按部就班。', ['細水長流', '穩紮穩打', '成家有望', '平安', '宜近不宜遠']],
+  ['中平', '月有陰晴人有心，得失本是兩相尋。', '放下執念心自寬，清風徐來勝千金。', '放寬心，得失自然平衡。', ['得失參半', '平穩', '勿強求', '心情為重', '平']],
+  ['上吉', '老樹逢春又發枝，花開正是好當時。', '貴人遙指前程路，順水推舟不用疑。', '時來運轉，把握機會。', ['吉', '有貴人', '吉', '漸佳', '吉']],
+  ['中吉', '潮聲夜夜到門前，漁火星星照客眠。', '守得平安便是福，一家團聚勝金錢。', '平安就是福。', ['平', '穩定', '和合', '安康', '歸家吉']]
+];
+const NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
+const NSTEPS = 12;
+function markDone(i) { S.done.add(i); renderSteps(); }
+function nextStep() { for (let i = 0; i < NSTEPS; i++) if (!S.done.has(i)) return i; return -1; }
+function renderSteps() { const n = nextStep(); [...$('#steps').children].forEach((li, i) => { li.className = S.done.has(i) ? 'done' : i === n ? 'now' : ''; }); $('#optLamp').classList.toggle('done', S.lamp); }
+function updInv() { const el = $('#inv'); el.hidden = !started; el.textContent = `手上：清香 ${S.sticks} 支・金紙 ${S.gold ? 1 : 0} 份`; P.holding = S.sticks > 0; }
+let toastT = 0;
+function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2800); }
+function showModal(html, buttons = [], paper = false) {
+  const card = $('#card'); card.className = 'card' + (paper ? ' paper' : '');
+  card.innerHTML = `<button class="x" aria-label="關閉">×</button>${html}<div class="row"></div>`;
+  card.querySelector('.x').onclick = closeModal;
+  const row = card.querySelector('.row');
+  buttons.forEach(b => { const el = document.createElement('button'); el.className = 'btn' + (b.p ? ' p' : ''); el.textContent = b.t; el.onclick = () => { closeModal(); b.f && b.f(); }; row.appendChild(el); });
+  $('#modal').hidden = false; (row.querySelector('.p') || card.querySelector('.x')).focus();
+}
+function closeModal() { $('#modal').hidden = true; }
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+
+function takeIncense() { S.got = true; S.sticks = 7; S.gold = true; markDone(1); updInv(); sfxWhoosh(); toast('領了 7 支清香（一爐一支）和一份金紙，先到中央的天公爐'); }
+function nearestCushion(p, maxD) { let best = null, bd = maxD; for (const c of cushions) { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < bd) { bd = d; best = c; } } return best; }
+function openPray(cb) {
+  showModal(`<h3>向媽祖稟告</h3><p>台灣民間習俗：參拜時先在心裡報上姓名、出生年月日與住址，再說出想祈求的事。</p><textarea id="wish" placeholder="可以在這裡默念或寫下（只留在你的畫面上，不會上傳或保存）"></textarea>`, [{ t: '開始三拜', p: true, f: cb }, { t: '再想想' }]);
+}
+function worship(c) {
+  if (busy || S.sticks <= 0) return;
+  const go = () => {
+    busy = true; refreshActs(true);
+    const cu = c.id === 'tian' || c.id === 'huye' ? null : nearestCushion(P.root.position, 1.0);
+    if (cu) { P.root.position.x = cu.x; P.root.position.z = cu.z; P.kneel = true; }
+    P.root.rotation.y = c.id === 'tian' ? 0 : Math.atan2(c.top.x - P.root.position.x, c.top.z - P.root.position.z);
+    P.bowN = 3; P.bowT = 0;
+    P.onBowDone = () => {
+      P.kneel = false; busy = false; addStick(c, 0.6, 0.05); S.sticks--; S.done.add(c.id); markDone(c.step); updInv();
+      toast(c.id === 'tian' ? '拜過天公了。穿過天井，到正殿拜媽祖' : `已向${c.deity}上香（還剩 ${S.sticks} 支）`);
+      refreshActs(true);
+    };
+  };
+  if (c.main) openPray(go); else go();
+}
+function doToss() {
+  if (busy) return; busy = true; refreshActs(true);
+  startToss(key => { const j = JIAO[key]; showModal(`<div class="big">${j.name}</div><p>${j.d}</p><p class="note">機率依常見說法簡化：聖筊約一半，笑筊、陰筊各約四分之一。</p>`, [{ t: '再擲一次', p: true, f: doToss }, { t: '好' }]); });
+}
+function drawQian() {
+  if (busy) return; busy = true; refreshActs(true); sfxRattle(1.5);
+  showModal(`<h3>求籤</h3><svg class="tube" viewBox="0 0 120 170" aria-hidden="true"><g class="shake">${Array.from({ length: 13 }, (_, i) => `<rect x="${36 + i * 3.6}" y="${18 + (i % 4) * 5}" width="3" height="80" rx="1" fill="#d9b277"/><rect x="${36 + i * 3.6}" y="${18 + (i % 4) * 5}" width="3" height="9" fill="#a3241a"/>`).join('')}<rect id="pick" x="57" y="40" width="5" height="80" rx="1.5" fill="#f0cf8a" opacity="0"/><rect x="30" y="70" width="60" height="86" rx="8" fill="#9a6a33"/><rect x="30" y="84" width="60" height="7" fill="#5a1209"/><rect x="30" y="136" width="60" height="7" fill="#5a1209"/></g></svg><p id="qmsg" style="text-align:center">誠心默念想問的事，搖動籤筒……</p>`, []);
+  setTimeout(() => {
+    busy = false; const n = 1 + Math.floor(Math.random() * QIAN.length);
+    const g = $('#card .shake'); if (g) g.style.animation = 'none';
+    const pk = $('#pick'); if (pk) { pk.setAttribute('opacity', '1'); pk.classList.add('pop'); pk.setAttribute('y', '4'); }
+    const msg = $('#qmsg'); if (!msg) return;
+    msg.innerHTML = `抽到 <b>第${NUM[n - 1]}籤</b>。請擲筊請示媽祖：是不是這一支？`;
+    const row = $('#card .row');
+    const b1 = document.createElement('button'); b1.className = 'btn p'; b1.textContent = '擲筊確認';
+    b1.onclick = () => { closeModal(); busy = true; refreshActs(true); startToss(key => {
+      if (key === 'sheng') { S.pendingQian = n; S.confirmed = true; S.taken = false; showModal(`<div class="big">聖筊</div><p>媽祖應允，就是第${NUM[n - 1]}籤。請到正殿左側（虎邊）的<b>籤詩櫃</b>領取籤詩。</p><p class="note">有些廟要求連續三個聖筊才算數，各廟習俗不同。</p>`, [{ t: '好', p: true }]); }
+      else showModal(`<div class="big">${JIAO[key].name}</div><p>還沒得到應允，請重新求籤。</p>`, [{ t: '重新求籤', p: true, f: drawQian }, { t: '先不要' }]);
+    }); };
+    const b2 = document.createElement('button'); b2.className = 'btn'; b2.textContent = '取消'; b2.onclick = closeModal;
+    row.append(b1, b2); b1.focus();
+  }, 1600);
+}
+function showQian(n) {
+  const [lv, a, b, sum, it] = QIAN[n - 1]; const labels = ['求財', '事業', '婚姻', '健康', '出行'];
+  const poem = [a, b].map(l => l.split('，').map((h, i, arr) => `<span>${h}${i < arr.length - 1 ? '，' : ''}</span>`).join('')).join('<br>');
+  showModal(`<h3>第${NUM[n - 1]}籤<span class="lv">${lv}</span></h3><div class="poem">${poem}</div><p><b>解曰：</b>${sum}</p><dl class="dl">${labels.map((l, i) => `<dt>${l}</dt><dd>${it[i]}</dd>`).join('')}</dl><p class="note" style="margin-top:12px">本原型籤詩為原創示意，非任何廟宇的籤詩。</p>`, [{ t: '收下籤詩', p: true }], true);
+}
+function takeQian() { S.taken = true; S.lastQian = S.pendingQian; markDone(9); showQian(S.lastQian); }
+let myLamp = null;
+function lightLamp(wi) {
+  const W = lampWalls[wi], pp = P.root.position;
+  const free = W.cells.filter(c => !c.lit).sort((a, b) => a.pos.distanceToSquared(pp) - b.pos.distanceToSquared(pp))[0];
+  showModal(`<h3>點一盞光明燈</h3><p>真實的點燈要由宮廟登記安奉，通常需要付費。這個原型只示範畫面：<b>不收費、不代辦</b>。</p>`, [{ t: '點亮（示意）', p: true, f: () => {
+    if (free) { free.lit = true; W.bu.setColorAt(free.i, new THREE.Color(5, 3.6, 1.6)); W.bu.instanceColor.needsUpdate = true; myLamp = free.pos.clone(); }
+    S.lamp = true; renderSteps(); toast('光明燈已點亮（示意）'); sfxBell();
+  } }, { t: '先不要' }]);
+}
+function burnGold() {
+  if (busy || !S.gold) return; busy = true; refreshActs(true);
+  const jl = ZONE_EXTRA.jl; P.root.rotation.y = Math.atan2(jl.x + 0.76 - P.root.position.x, jl.z - P.root.position.z);
+  sfxWhoosh(); let n = 0; const iv = setInterval(() => { for (let i = 0; i < 4; i++) spark(V3(jl.x + 0.7, 0.9, jl.z + rnd(-0.2, 0.2)), true); if (++n > 12) clearInterval(iv); }, 90);
+  setTimeout(() => { busy = false; S.gold = false; S.burned = true; markDone(10); updInv(); toast('金紙化好了。從天井左側走到三川殿，由「虎門」離開'); refreshActs(true); }, 1500);
+}
+function finish() {
+  const did = [...S.done].filter(x => typeof x === 'number').length;
+  showModal(`<h3>參拜圓滿</h3><p>你完成了 ${did} / ${NSTEPS} 個步驟${S.lamp ? '，也點了一盞光明燈' : ''}。</p><ul class="sum"><li>先拜天公，再拜主神媽祖</li><li>配祀神由龍邊到虎邊，最後拜虎爺</li><li>龍門進、虎門出（入龍喉、出虎口）</li></ul><p class="note">願你平安順遂。可以留下來繼續逛，或重新整理頁面再拜一次。</p>`, [{ t: '好', p: true }]);
+}
+// zones
+const ZONES = [
+  { id: 'inc', p: [9.6, 14.8], r: 1.7, mark: [9.5, 14.8], acts: () => S.got ? [] : [['領清香・金紙', takeIncense]], hint: () => S.got ? '香已經領了，到中央的天公爐' : '' },
+  ...['tian', 'mazu', 'guan', 'tudi', 'zhus', 'wenc'].map(id => {
+    const c = CEN[id], Z = { tian: [[0, 15.3], 1.7, [0, 15.2]], mazu: [[0, -3.3], 2.2, [0, -2.7]], guan: [[9.1, -7.6], 1.6, [9.1, -7.1]], tudi: [[9.2, 6], 1.5, [9.0, 6]], zhus: [[-9.2, 6], 1.5, [-9.0, 6]], wenc: [[-9.1, -7.6], 1.6, [-9.1, -7.1]] }[id];
+    return { id, p: Z[0], r: Z[1], mark: Z[2], acts: () => S.sticks > 0 && !S.done.has(id) ? [[c.main ? '稟告・三拜・插香' : id === 'tian' ? '拜天公・插香' : `參拜${c.short}`, () => worship(c)]] : [], hint: () => S.done.has(id) ? `已向${c.deity}上過香` : S.got ? '香已用完' : '先到龍門旁的香案領香' };
+  }),
+  { id: 'table', p: [0, -6.25], r: 1.35, mark: [0, -6.2], acts: () => [...(S.sticks > 0 && !S.done.has('huye') ? [['參拜虎爺', () => worship(CEN.huye)]] : []), ['擲筊', doToss], ['求籤', drawQian]], hint: () => '' },
+  { id: 'cab', p: [-10.9, -2.6], r: 1.5, mark: [-10.6, -2.6], acts: () => S.confirmed && !S.taken ? [[`領取第${NUM[S.pendingQian - 1]}籤籤詩`, takeQian]] : S.lastQian ? [['再看一次籤詩', () => showQian(S.lastQian)]] : [], hint: () => '先到供桌求籤，得到聖筊後再來領籤詩' },
+  ...lampWalls.map((w, i) => ({ id: 'lamp' + i, p: [w.s * 10.7, w.zc], r: 1.6, mark: [w.s * 10.6, w.zc], acts: () => [['點光明燈（示意）', () => lightLamp(i)]], hint: () => '' })),
+  { id: 'jl', p: [ZONE_EXTRA.jl.x + 1.7, ZONE_EXTRA.jl.z], r: 1.5, mark: [ZONE_EXTRA.jl.x + 1.6, ZONE_EXTRA.jl.z], acts: () => S.gold ? [['化金（燒金紙）', burnGold]] : [], hint: () => S.burned ? '金紙已經化好了' : '金紙在龍門旁的香案領取' }
+];
+const NEXT_HINT = ['從右手邊的「龍門」進廟（入龍喉）', '到龍門旁的香案領清香與金紙', '走到三川殿中央的天公爐，面向廟外拜天公', '穿過天井到正殿，在大香爐前的拜墊稟告媽祖', '龍邊（右手邊）：參拜關聖帝君', '龍邊護龍：參拜福德正神', '虎邊護龍：參拜註生娘娘', '虎邊（左手邊）：參拜文昌帝君', '回到正殿供桌前，參拜桌下的虎爺', '在供桌前擲筊、求籤，得聖筊後到虎邊的籤詩櫃領籤詩', '到天井左側的金爐化金（燒金紙）', '從左手邊的「虎門」離開（出虎口）'];
+const STEP_ZONE = ['gate', 'inc', 'tian', 'mazu', 'guan', 'tudi', 'zhus', 'wenc', 'table', 'table', 'jl', 'exit'];
+const GATES = { gate: [6.5, 19.6], exit: [-6.5, 16.6] };
+let lastKey = '';
+function currentZone() { const p = P.root.position; let best = null, bv = 1; for (const z of ZONES) { const v = Math.hypot(p.x - z.p[0], p.z - z.p[1]) / z.r; if (v < bv) { bv = v; best = z; } } return best; }
+function refreshActs(force) {
+  const z = started ? currentZone() : null; const acts = z && !busy && P.bowT < 0 ? z.acts() : [];
+  const n = nextStep(); let hint = busy || P.bowT >= 0 ? '' : (z && !acts.length ? z.hint() : '') || (acts.length ? '' : n >= 0 ? '下一步：' + NEXT_HINT[n] : '參拜圓滿，願你平安順遂。可以繼續逛逛。');
+  if (n === 9 && S.confirmed && !S.taken && !acts.length && !busy) hint = '到正殿虎邊（左側）的籤詩櫃領籤詩';
+  const key = (z ? z.id : '-') + '|' + acts.map(a => a[0]).join(',') + '|' + hint;
+  if (key === lastKey && !force) return; lastKey = key;
+  $('#hint').textContent = started ? hint : '';
+  const wrap = $('#acts'); wrap.innerHTML = '';
+  acts.forEach(([t, f], i) => { const b = document.createElement('button'); b.textContent = t; if (i === 0 && !isTouch) { const k = document.createElement('kbd'); k.textContent = 'E'; b.appendChild(k); } b.onclick = () => { audio(); f(); refreshActs(true); }; wrap.appendChild(b); });
+}
+let lastZ = 26;
+function checkGates() {
+  const p = P.root.position;
+  if (lastZ > ZF + 0.1 && p.z <= ZF + 0.1) { if (p.x > 3.5) { if (!S.done.has(0)) toast('入龍喉：從龍門進廟'); markDone(0); } else if (p.x < -3.5) { if (!S.done.has(0)) toast('習俗上是右側龍門進、左側虎門出；從虎門進來也沒關係'); markDone(0); } }
+  if (lastZ < ZF + 0.1 && p.z >= ZF + 0.1 && S.done.has(2) && !S.done.has(11)) { if (p.x < -3.5) { markDone(11); finish(); } else if (p.x > 3.5) toast('出廟習俗上走左側虎門（出虎口）'); }
+  lastZ = p.z;
+}
+const marker = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.05, 0.42), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+marker.rotation.x = -PI / 2; marker.position.y = 0.02; scene.add(marker);
+const lampMarker = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('rgba(255,250,220,1)'), color: 0xfff0c0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); lampMarker.visible = false; scene.add(lampMarker);
+
+$('#bGuide').onclick = () => { const g = $('#guide'); const narrow = innerWidth <= 700; if (narrow) g.classList.toggle('open'); else g.hidden = !g.hidden; $('#bGuide').setAttribute('aria-expanded', String(narrow ? g.classList.contains('open') : !g.hidden)); };
+$('#bMusic').onclick = () => { AUD.musicOn = !AUD.musicOn; $('#bMusic').textContent = AUD.musicOn ? '音樂：開' : '音樂：關'; if (audio()) { AUD.music.gain.setTargetAtTime(AUD.musicOn ? 0.3 : 0, AUD.ac.currentTime, 0.2); if (AUD.musicOn) musicStart(); else setTimeout(() => { if (!AUD.musicOn) musicStop(); }, 800); } };
+$('#bSnd').onclick = () => { AUD.sfxOn = !AUD.sfxOn; $('#bSnd').textContent = AUD.sfxOn ? '音效：開' : '音效：關'; if (audio()) AUD.sfx.gain.setTargetAtTime(AUD.sfxOn ? 1 : 0, AUD.ac.currentTime, 0.05); };
+let pick = 'ama';
+$('#avs').addEventListener('click', e => { const b = e.target.closest('.av'); if (!b) return; pick = b.dataset.k; document.querySelectorAll('.av').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); });
+$('#enter').onclick = () => {
+  audio();
+  if (pick !== P.kind) { const pos = P.root.position.clone(), rot = P.root.rotation.y; scene.remove(P.root); P = makeAvatar(pick); P.root.position.copy(pos); P.root.rotation.y = rot; }
+  $('#start').hidden = true; started = true; document.body.classList.add('playing'); cam.yaw = 0; cam.pitch = 0.28; camera.position.set(0, 2.4, 30);
+  renderSteps(); updInv(); refreshActs(true); sfxBell(); musicStart();
+};
+
+/* ================= merge static scenery ================= */
+function mergeStatic(root) {
+  root.updateMatrixWorld(true);
+  const buckets = new Map();
+  root.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh) return;
+    const key = o.material.uuid + (o.castShadow ? 'c' : '') + (o.receiveShadow ? 'r' : '');
+    let b = buckets.get(key); if (!b) { b = { mat: o.material, cast: o.castShadow, recv: o.receiveShadow, geos: [] }; buckets.set(key, b); }
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    if (!g.attributes.normal) g.computeVertexNormals();
+    g.applyMatrix4(o.matrixWorld); b.geos.push(g);
+  });
+  scene.remove(root);
+  for (const b of buckets.values()) { const m = new THREE.Mesh(mergeGeometries(b.geos, false), b.mat); m.castShadow = b.cast; m.receiveShadow = b.recv; m.matrixAutoUpdate = false; scene.add(m); }
+  return buckets.size;
+}
+const drawBuckets = mergeStatic(ST);
+
+/* ================= main loop ================= */
+const clock = new THREE.Clock();
+function loop() {
+  const dt = Math.min(clock.getDelta(), 0.05) * DBG.ts, t = clock.elapsedTime;
+  if (started) { updatePlayer(dt); checkGates(); }
+  updateCamera(dt, t);
+  animAvatar(P, dt);
+  for (const n of NPC) { if (n.loop && n.bowT < 0 && t > n.nextBow) { n.bowN = 1; n.bowT = 0; n.nextBow = t + rnd(3, 7); } animAvatar(n, dt); }
+  P.inc.localToWorld(pEm.p.set(0, 0.3, 0)); NPC[2].inc.localToWorld(nEm.p.set(0, 0.3, 0));
+  for (const e of P.holding ? [...emitters, pEm, nEm] : [...emitters, nEm]) { e.acc += dt * e.rate; while (e.acc > 1) { e.acc--; puff(e.p.clone().add(tmpV.set(rnd(-e.spread, e.spread), 0, rnd(-e.spread, e.spread))), e.str); } }
+  for (const o of smoke) {
+    if (!o.s.visible) continue; o.life += dt; const u = o.life / o.max; if (u >= 1) { o.s.visible = false; continue; }
+    o.v.x += Math.sin(t * 0.7 + o.life * 1.3) * dt * 0.05; o.s.position.addScaledVector(o.v, dt); o.v.y *= 1 - dt * 0.08;
+    const sz = (0.12 + u * 1.1) * o.str; o.s.scale.set(sz, sz, 1); o.s.material.opacity = Math.sin(u * PI) * 0.16; o.s.material.rotation += o.rot * dt;
+  }
+  if (Math.random() < dt * 6) spark(V3(ZONE_EXTRA.jl.x + 0.72, 0.75, ZONE_EXTRA.jl.z + rnd(-0.2, 0.2)), false);
+  for (const o of fire) { if (!o.s.visible) continue; o.life += dt; const u = o.life / o.max; if (u >= 1) { o.s.visible = false; continue; } o.s.position.addScaledVector(o.v, dt); const sz = (o.big ? 0.6 : 0.25) * (1 - u * 0.6); o.s.scale.set(sz, sz, 1); o.s.material.opacity = (1 - u) * 0.9; }
+  furnaceGlow.forEach((s, i) => s.scale.setScalar(0.45 + Math.sin(t * 9 + i * 2) * 0.08));
+  for (const f of flameObjs) { const k = 1 + Math.sin(t * 13 + f.ph) * 0.08 + Math.sin(t * 7.3 + f.ph) * 0.06; f.m.scale.set(f.s, f.s * k, f.s); f.sp.scale.setScalar(0.28 * f.s * k); }
+  altarL.intensity = 6 * (1 + Math.sin(t * 11) * 0.04 + Math.sin(t * 6.1) * 0.04);
+  updateToss(dt);
+  if (started) {
+    const n = nextStep(); const zid = n >= 0 ? STEP_ZONE[n] : null; const z = ZONES.find(q => q.id === zid); const gp = GATES[zid];
+    const mk = z ? z.mark : gp; marker.visible = !!mk && !busy;
+    if (mk) { marker.position.x = mk[0]; marker.position.z = mk[1]; marker.material.opacity = 0.35 + Math.sin(t * 3) * 0.2; const s = 1 + Math.sin(t * 3) * 0.06; marker.scale.set(s, s, s); }
+    if (myLamp) { lampMarker.visible = true; lampMarker.position.copy(myLamp); lampMarker.scale.setScalar(0.35 + Math.sin(t * 3) * 0.05); }
+    refreshActs(false);
+  } else marker.visible = false;
+  composer.render();
+}
+
+/* ================= start ================= */
+async function fontsThenText() {
+  try { await Promise.race([document.fonts.load(`900 100px "Noto Serif TC"`, '福佑海天慈雲護萬里人間澤照千家請香處籤詩光明燈玉皇上帝義氣參天文光射斗德正神註生娘娘宮三〇一'), new Promise(r => setTimeout(r, 3500))]); } catch (e) {}
+  textJobs.forEach(f => f());
+}
+fontsThenText();
+camera.position.set(0, 3.6, 33); camera.lookAt(0, 4.5, 15);
+renderer.compile(scene, camera);
+renderer.setAnimationLoop(loop);
+const btn = $('#enter'); btn.disabled = false; btn.textContent = '進入廟宇';
+window.__temple = { DBG, S, CEN, cam, get P() { return P; }, takeIncense, worship: id => worship(CEN[id]), doToss, drawQian, showQian, lightLamp, burnGold, drawBuckets, renderer, camera,
+  setPos: (x, z, yaw) => { P.root.position.set(x, 0, z); lastZ = z; if (yaw !== undefined) cam.yaw = yaw; camera.position.set(x + Math.sin(cam.yaw) * 3, 2.2, z + Math.cos(cam.yaw) * 3); } };
+}
+</script>
+</body>
+</html>
